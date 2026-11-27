@@ -9,8 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"time"
-
-	"github.com/leftmike/gait/sandbox"
 )
 
 type shellCommandArgs struct {
@@ -19,7 +17,7 @@ type shellCommandArgs struct {
 	TimeoutMS int      `json:"timeout_ms,omitempty" gait:"the timeout for the command in milliseconds"`
 }
 
-func shellCommand(ctx context.Context, sb sandbox.Sandbox, buf []byte) (string, error) {
+func shellCommand(ctx context.Context, buf []byte) (string, error) {
 	var args shellCommandArgs
 	err := json.Unmarshal(buf, &args)
 	if err != nil {
@@ -35,7 +33,7 @@ func shellCommand(ctx context.Context, sb sandbox.Sandbox, buf []byte) (string, 
 		defer cancel()
 	}
 
-	res, err := sb.Run(ctx, sandbox.Cmd{Args: args.Command, Dir: args.Workdir})
+	res, err := runCommand(ctx, args.Command, args.Workdir)
 
 	// A non-zero exit is a normal outcome the model should see, so report the
 	// output along with the exit code rather than failing the tool call. A
@@ -43,10 +41,10 @@ func shellCommand(ctx context.Context, sb sandbox.Sandbox, buf []byte) (string, 
 	if err != nil {
 		return "", err
 	}
-	if res.ExitCode != 0 {
-		return fmt.Sprintf("%sexited with code %d", res.Output, res.ExitCode), nil
+	if res.exitCode != 0 {
+		return fmt.Sprintf("%sexited with code %d", res.output, res.exitCode), nil
 	}
-	return string(res.Output), nil
+	return string(res.output), nil
 }
 
 var ShellCommand = Tool{
@@ -55,7 +53,6 @@ var ShellCommand = Tool{
 		"is given as an argv array and is executed directly, not through a shell, so " +
 		"redirection and pipes are not interpreted; run an explicit shell (for example " +
 		"[\"bash\", \"-lc\", \"...\"]) if you need them.",
-	Func:        shellCommand,
-	Schema:      MustToolSchema[shellCommandArgs](),
-	RunsCommand: true,
+	Func:   shellCommand,
+	Schema: MustToolSchema[shellCommandArgs](),
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
-	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -12,21 +11,12 @@ import (
 
 	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/model"
-	"github.com/leftmike/gait/sandbox"
 	"github.com/leftmike/gait/tool"
 )
 
 var (
 	provider = flag.String("provider", "", "limit tests to this provider")
 )
-
-func testSandbox() sandbox.Sandbox {
-	sb, err := sandbox.Open(context.Background(), "none", sandbox.Policy{}, nil)
-	if err != nil {
-		panic(fmt.Sprintf("new sandbox failed: %s", err))
-	}
-	return sb
-}
 
 func TestMain(m *testing.M) {
 	flag.Parse()
@@ -140,8 +130,7 @@ type currentTemperatureArgs struct {
 	Location string `json:"location" jsonschema:"location to get the current temperature for"`
 }
 
-func (l *locations) currentTemperature(ctx context.Context, sb sandbox.Sandbox,
-	buf []byte) (string, error) {
+func (l *locations) currentTemperature(ctx context.Context, buf []byte) (string, error) {
 
 	var args currentTemperatureArgs
 	err := json.Unmarshal(buf, &args)
@@ -160,8 +149,7 @@ type currentWeatherArgs struct {
 	Location string `json:"location" jsonschema:"location to get the current weather for"`
 }
 
-func (l *locations) currentWeather(ctx context.Context, sb sandbox.Sandbox,
-	buf []byte) (string, error) {
+func (l *locations) currentWeather(ctx context.Context, buf []byte) (string, error) {
 
 	var args currentWeatherArgs
 	err := json.Unmarshal(buf, &args)
@@ -193,7 +181,7 @@ func testSimpleTool(t *testing.T, clnt model.Client, provider, name string,
 	if err != nil {
 		t.Fatalf("NewModel(%s, %s) failed with %s", provider, name, err)
 	}
-	err = mdl.SetTools(tools, testSandbox())
+	err = mdl.SetTools(tools)
 	if err != nil {
 		t.Fatalf("SetTools(%s, %s) failed with %s", provider, name, err)
 	}
@@ -263,7 +251,7 @@ func testMultiTool(t *testing.T, clnt model.Client, provider, name string,
 	if err != nil {
 		t.Fatalf("NewModel(%s, %s) failed with %s", provider, name, err)
 	}
-	err = mdl.SetTools(tools, testSandbox())
+	err = mdl.SetTools(tools)
 	if err != nil {
 		t.Fatalf("SetTools(%s, %s) failed with %s", provider, name, err)
 	}

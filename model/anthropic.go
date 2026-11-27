@@ -13,7 +13,6 @@ import (
 
 	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/llmreg"
-	"github.com/leftmike/gait/sandbox"
 	"github.com/leftmike/gait/tool"
 	"github.com/leftmike/gait/util"
 )
@@ -35,7 +34,6 @@ type anthropicModel struct {
 	inputCost       float64
 	outputCost      float64
 	tools           map[string]tool.Tool
-	sandbox         sandbox.Sandbox
 	toolParams      []anthropic.ToolUnionParam
 }
 
@@ -334,7 +332,7 @@ func (mdl *anthropicModel) Generate(ctx context.Context, ast State, opts *Option
 				fmt.Println()
 			}
 
-			out, err := tool.CallTool(ctx, mdl.tools, blk.Name, mdl.sandbox, []byte(blk.Input))
+			out, err := tool.CallTool(ctx, mdl.tools, blk.Name, []byte(blk.Input))
 			if opts.Trace {
 				fmt.Printf("Trace: results from %s() -> (%s, ", blk.Name, util.Lines(out, 1, 160))
 				fmt.Print(err)
@@ -385,9 +383,8 @@ func toAnthropicTools(tools map[string]tool.Tool) []anthropic.ToolUnionParam {
 	return toolParams
 }
 
-func (mdl *anthropicModel) SetTools(tools map[string]tool.Tool, sb sandbox.Sandbox) error {
+func (mdl *anthropicModel) SetTools(tools map[string]tool.Tool) error {
 	mdl.tools = tools
-	mdl.sandbox = sb
 	mdl.toolParams = toAnthropicTools(tools)
 	return nil
 }

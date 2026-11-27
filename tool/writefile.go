@@ -4,9 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
-
-	"github.com/leftmike/gait/sandbox"
 )
 
 type writeFileArgs struct {
@@ -14,21 +13,26 @@ type writeFileArgs struct {
 	Content string `json:"content" gait:"the content to write to the file"`
 }
 
-func writeFile(ctx context.Context, sb sandbox.Sandbox, buf []byte) (string, error) {
+func writeFile(ctx context.Context, buf []byte) (string, error) {
 	var args writeFileArgs
 	err := json.Unmarshal(buf, &args)
 	if err != nil {
 		return "", err
 	}
 
-	if dir := filepath.Dir(args.Path); dir != "" {
-		err = sb.FS().MkdirAll(ctx, dir, 0755)
+	path, err := expandPath(args.Path)
+	if err != nil {
+		return "", err
+	}
+
+	if dir := filepath.Dir(path); dir != "" {
+		err = os.MkdirAll(dir, 0755)
 		if err != nil {
 			return "", err
 		}
 	}
 
-	err = sb.FS().WriteFile(ctx, args.Path, []byte(args.Content), 0644)
+	err = os.WriteFile(path, []byte(args.Content), 0644)
 	if err != nil {
 		return "", err
 	}

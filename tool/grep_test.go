@@ -15,7 +15,7 @@ func runGrep(t *testing.T, args grepArgs) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := grep(context.Background(), testSandbox(), buf)
+	out, err := grep(context.Background(), buf)
 	if err != nil {
 		t.Fatalf("grep error: %s", err)
 	}

@@ -6,8 +6,6 @@ import (
 	"reflect"
 	"sort"
 	"strings"
-
-	"github.com/leftmike/gait/sandbox"
 )
 
 type Tool struct {
@@ -15,12 +13,9 @@ type Tool struct {
 	Description string
 	Func        ToolFunc
 	Schema      ToolSchema
-	RunsCommand bool
 }
 
-// A ToolFunc runs inside a sandbox, which mediates its access to the
-// filesystem and to external commands.
-type ToolFunc func(ctx context.Context, sb sandbox.Sandbox, buf []byte) (string, error)
+type ToolFunc func(ctx context.Context, buf []byte) (string, error)
 
 type ToolSchema map[string]any
 
@@ -195,7 +190,7 @@ func Sorted(tools map[string]Tool) []Tool {
 	return sorted
 }
 
-func CallTool(ctx context.Context, tools map[string]Tool, name string, sb sandbox.Sandbox,
+func CallTool(ctx context.Context, tools map[string]Tool, name string,
 	args []byte) (string, error) {
 
 	tl, ok := tools[name]
@@ -205,7 +200,7 @@ func CallTool(ctx context.Context, tools map[string]Tool, name string, sb sandbo
 		panic(fmt.Sprintf("tool names not the same: %s %s", tl.Name, name))
 	}
 
-	return tl.Func(ctx, sb, args)
+	return tl.Func(ctx, args)
 }
 
 func addWebSearch(apiKey string, tools map[string]Tool) map[string]Tool {
@@ -244,16 +239,6 @@ func Anthropic(apiKey string) map[string]Tool {
 			WebFetch.Name:  WebFetch,
 			WriteFile.Name: WriteFile,
 		})
-}
-
-func WithoutCommands(tools map[string]Tool) map[string]Tool {
-	kept := map[string]Tool{}
-	for name, tl := range tools {
-		if !tl.RunsCommand {
-			kept[name] = tl
-		}
-	}
-	return kept
 }
 
 func OpenAI() map[string]Tool {

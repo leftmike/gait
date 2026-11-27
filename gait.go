@@ -16,15 +16,11 @@ To Do:
 - remove brave search?
 - opencode tools: https://opencode.ai/v2/docs/tools/
 - web search: https://opencode.ai/v2/docs/websearch
-- sandbox: tool: apply network policy to web search and fetch
 
 - tool search tool: https://www.anthropic.com/engineering/advanced-tool-use
 
 - channels: https://code.claude.com/docs/en/channels-reference
 
-- restricted sandbox for running cli programs
--- github.com/microsoft/mxc
--- github.com/NVIDIA/OpenShell
 
 - allow programatic tool calling
 
@@ -66,7 +62,6 @@ import (
 	"github.com/leftmike/gait/agent"
 	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/model"
-	"github.com/leftmike/gait/sandbox"
 	"github.com/leftmike/gait/tool"
 	"github.com/leftmike/gait/util"
 )
@@ -76,27 +71,11 @@ var (
 	trace   bool
 )
 
-func openSandbox(ctx context.Context, sbCfg *config.SandboxConfig) (sandbox.Sandbox, error) {
-	if sbCfg == nil {
-		return sandbox.Open(ctx, "none", sandbox.Policy{}, nil)
-	}
-
-	p, err := sbCfg.Policy()
-	if err != nil {
-		return nil, err
-	}
-	sb, err := sandbox.Open(ctx, sbCfg.Type, p, sbCfg.Backend)
-	if err != nil {
-		return nil, fmt.Errorf("sandbox %s: %w", sbCfg.Name, err)
-	}
-	return sb, nil
-}
-
 func interact(agnt *agent.Agent, opts *model.Options) error {
 	line := liner.NewLiner()
 	defer line.Close()
 
-	err := agnt.Model.SetTools(agnt.Tools, agnt.Sandbox)
+	err := agnt.Model.SetTools(agnt.Tools)
 	if err != nil {
 		return err
 	}
@@ -221,22 +200,11 @@ func main() {
 		tools = tool.All(cfg.BraveAPIKey)
 	}
 
-	sb, err := openSandbox(context.Background(), agntCfg.SandboxConfig)
-	if err != nil {
-		fmt.Printf("%s: %s\n", os.Args[0], err)
-		os.Exit(1)
-	}
-	defer sb.Close(context.Background())
-	if !sandbox.CanRun(sb) {
-		tools = tool.WithoutCommands(tools)
-	}
-
 	agnt := agent.Agent{
 		AgentConfig: agntCfg,
 		Client:      clnt,
 		Model:       mdl,
 		Tools:       tools,
-		Sandbox:     sb,
 	}
 
 	/*

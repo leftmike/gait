@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/leftmike/gait/sandbox"
 )
 
 const (
@@ -29,7 +27,7 @@ type bashArgs struct {
 	Timeout int    `json:"timeout,omitempty" gait:"timeout in milliseconds; defaults to 120000 and is capped at 600000"`
 }
 
-func bash(ctx context.Context, sb sandbox.Sandbox, buf []byte) (string, error) {
+func bash(ctx context.Context, buf []byte) (string, error) {
 	var args bashArgs
 	err := json.Unmarshal(buf, &args)
 	if err != nil {
@@ -50,7 +48,7 @@ func bash(ctx context.Context, sb sandbox.Sandbox, buf []byte) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	res, err := sb.Run(ctx, sandbox.Cmd{Args: []string{"bash", "-c", args.Command}})
+	res, err := runCommand(ctx, []string{"bash", "-c", args.Command}, "")
 
 	// Report a timeout explicitly rather than as an opaque signal error.
 	if ctx.Err() == context.DeadlineExceeded {
@@ -60,18 +58,18 @@ func bash(ctx context.Context, sb sandbox.Sandbox, buf []byte) (string, error) {
 		return "", err
 	}
 
-	result := string(res.Output)
+	result := string(res.output)
 	if len(result) > bashMaxOutput {
 		result = result[:bashMaxOutput] + "\n... (output truncated)"
 	}
 
 	// A non-zero exit status is reported alongside any output the command
 	// produced so the model can see both.
-	if res.ExitCode != 0 {
+	if res.exitCode != 0 {
 		if result != "" {
-			return "", fmt.Errorf("%s\nexit status %d", result, res.ExitCode)
+			return "", fmt.Errorf("%s\nexit status %d", result, res.exitCode)
 		}
-		return "", fmt.Errorf("exit status %d", res.ExitCode)
+		return "", fmt.Errorf("exit status %d", res.exitCode)
 	}
 
 	return result, nil
@@ -83,7 +81,6 @@ var Bash = Tool{
 		"Commands run with a default timeout of 120000 milliseconds (2 minutes), " +
 		"which can be raised up to 600000 milliseconds (10 minutes). Output " +
 		"longer than 30KB is truncated.",
-	Func:        bash,
-	Schema:      MustToolSchema[bashArgs](),
-	RunsCommand: true,
+	Func:   bash,
+	Schema: MustToolSchema[bashArgs](),
 }

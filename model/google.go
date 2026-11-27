@@ -10,7 +10,6 @@ import (
 
 	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/llmreg"
-	"github.com/leftmike/gait/sandbox"
 	"github.com/leftmike/gait/tool"
 	"github.com/leftmike/gait/util"
 )
@@ -31,7 +30,6 @@ type googleModel struct {
 	inputCost       float64
 	outputCost      float64
 	tools           map[string]tool.Tool
-	sandbox         sandbox.Sandbox
 	funcDecls       []*genai.FunctionDeclaration
 }
 
@@ -399,7 +397,7 @@ func (mdl *googleModel) Generate(ctx context.Context, ast State, opts *Options) 
 					}
 					fmt.Println()
 				}
-				out, err = tool.CallTool(ctx, mdl.tools, tc.prt.FunctionCall.Name, mdl.sandbox,
+				out, err = tool.CallTool(ctx, mdl.tools, tc.prt.FunctionCall.Name,
 					tc.buf)
 				if opts.Trace {
 					fmt.Printf("Trace: results from %s() -> (%s, ", tc.prt.FunctionCall.Name,
@@ -438,9 +436,8 @@ func toGoogleFuncDecls(tools map[string]tool.Tool) []*genai.FunctionDeclaration 
 	return decls
 }
 
-func (mdl *googleModel) SetTools(tools map[string]tool.Tool, sb sandbox.Sandbox) error {
+func (mdl *googleModel) SetTools(tools map[string]tool.Tool) error {
 	mdl.tools = tools
-	mdl.sandbox = sb
 	mdl.funcDecls = toGoogleFuncDecls(tools)
 	return nil
 

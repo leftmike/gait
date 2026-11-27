@@ -221,7 +221,7 @@ func slashModel(agnt *agent.Agent, st model.State, args []string) error {
 	if err != nil {
 		return err
 	}
-	err = mdl.SetTools(agnt.Tools, agnt.Sandbox)
+	err = mdl.SetTools(agnt.Tools)
 	if err != nil {
 		return err
 	}
@@ -251,7 +251,7 @@ func slashEffort(agnt *agent.Agent, st model.State, args []string) error {
 	if err != nil {
 		return err
 	}
-	err = mdl.SetTools(agnt.Tools, agnt.Sandbox)
+	err = mdl.SetTools(agnt.Tools)
 	if err != nil {
 		return err
 	}

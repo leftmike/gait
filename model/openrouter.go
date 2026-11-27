@@ -14,7 +14,6 @@ import (
 
 	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/llmreg"
-	"github.com/leftmike/gait/sandbox"
 	"github.com/leftmike/gait/tool"
 	"github.com/leftmike/gait/util"
 )
@@ -35,7 +34,6 @@ type openRouterModel struct {
 	inputCost       float64
 	outputCost      float64
 	tools           map[string]tool.Tool
-	sandbox         sandbox.Sandbox
 	toolParams      []components.ChatFunctionTool
 }
 
@@ -270,7 +268,7 @@ func (mdl *openRouterModel) Generate(ctx context.Context, ast State, opts *Optio
 				fmt.Printf("Trace: calling %s(%s)\n", tc.Function.Name, tc.Function.Arguments)
 			}
 
-			out, err := tool.CallTool(ctx, mdl.tools, tc.Function.Name, mdl.sandbox,
+			out, err := tool.CallTool(ctx, mdl.tools, tc.Function.Name,
 				[]byte(tc.Function.Arguments))
 			if opts.Trace {
 				fmt.Printf("Trace: results from %s() -> (%s, ", tc.Function.Name,
@@ -312,9 +310,8 @@ func toOpenRouterTools(tools map[string]tool.Tool) []components.ChatFunctionTool
 	return toolParams
 }
 
-func (mdl *openRouterModel) SetTools(tools map[string]tool.Tool, sb sandbox.Sandbox) error {
+func (mdl *openRouterModel) SetTools(tools map[string]tool.Tool) error {
 	mdl.tools = tools
-	mdl.sandbox = sb
 	mdl.toolParams = toOpenRouterTools(tools)
 	return nil
 }

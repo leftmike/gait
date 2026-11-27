@@ -3,22 +3,12 @@ package tool
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"reflect"
 	"sort"
 	"testing"
 
 	"github.com/invopop/jsonschema"
-	"github.com/leftmike/gait/sandbox"
 )
-
-func testSandbox() sandbox.Sandbox {
-	sb, err := sandbox.Open(context.Background(), "none", sandbox.Policy{}, nil)
-	if err != nil {
-		panic(fmt.Sprintf("new sandbox failed: %s", err))
-	}
-	return sb
-}
 
 func callJSON(t *testing.T, fn ToolFunc, v any) string {
 	t.Helper()
@@ -26,7 +16,7 @@ func callJSON(t *testing.T, fn ToolFunc, v any) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := fn(context.Background(), testSandbox(), buf)
+	out, err := fn(context.Background(), buf)
 	if err != nil {
 		t.Fatalf("tool returned error: %s", err)
 	}
@@ -39,7 +29,7 @@ func callJSONErr(t *testing.T, fn ToolFunc, v any) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fn(context.Background(), testSandbox(), buf); err == nil {
+	if _, err := fn(context.Background(), buf); err == nil {
 		t.Fatalf("expected error, got none")
 	}
 }

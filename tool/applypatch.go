@@ -7,13 +7,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 	"unicode"
-
-	"github.com/leftmike/gait/sandbox"
 )
 
 const applyPatchDescription = "Use the `apply_patch` tool to edit files.\n" +
@@ -88,7 +87,7 @@ type applyPatchArgs struct {
 	Input string `json:"input" gait:"The entire contents of the apply_patch command"`
 }
 
-func applyPatch(ctx context.Context, sb sandbox.Sandbox, buf []byte) (string, error) {
+func applyPatch(ctx context.Context, buf []byte) (string, error) {
 	var args applyPatchArgs
 	err := json.Unmarshal(buf, &args)
 	if err != nil {
@@ -100,7 +99,7 @@ func applyPatch(ctx context.Context, sb sandbox.Sandbox, buf []byte) (string, er
 		return "", err
 	}
 
-	affected, err := applyHunks(ctx, sb.FS(), hunks)
+	affected, err := applyHunks(hunks)
 	if err != nil {
 		return "", err
 	}
@@ -414,7 +413,7 @@ type affectedPaths struct {
 
 // Apply the hunks to the filesystem, returning which files were added, modified, or
 // deleted.
-func applyHunks(ctx context.Context, fsys sandbox.FS, hunks []patchHunk) (affectedPaths, error) {
+func applyHunks(hunks []patchHunk) (affectedPaths, error) {
 	if len(hunks) == 0 {
 		return affectedPaths{}, fmt.Errorf("No files were modified.")
 	}
@@ -423,11 +422,11 @@ func applyHunks(ctx context.Context, fsys sandbox.FS, hunks []patchHunk) (affect
 	for _, hunk := range hunks {
 		switch hunk.op {
 		case addFileOp:
-			err := makeParentDirs(ctx, fsys, hunk.path)
+			err := makeParentDirs(hunk.path)
 			if err != nil {
 				return affectedPaths{}, err
 			}
-			err = fsys.WriteFile(ctx, hunk.path, []byte(hunk.contents), 0o644)
+			err = writePath(hunk.path, []byte(hunk.contents), 0o644)
 			if err != nil {
 				return affectedPaths{},
 					fmt.Errorf("Failed to write file %s: %s", hunk.path, err)
@@ -435,7 +434,7 @@ func applyHunks(ctx context.Context, fsys sandbox.FS, hunks []patchHunk) (affect
 			affected.added = append(affected.added, hunk.path)
 
 		case deleteFileOp:
-			err := fsys.Remove(ctx, hunk.path)
+			err := removePath(hunk.path)
 			if err != nil {
 				return affectedPaths{},
 					fmt.Errorf("Failed to delete file %s: %s", hunk.path, err)
@@ -443,28 +442,28 @@ func applyHunks(ctx context.Context, fsys sandbox.FS, hunks []patchHunk) (affect
 			affected.deleted = append(affected.deleted, hunk.path)
 
 		case updateFileOp:
-			newContents, err := deriveNewContentsFromChunks(ctx, fsys, hunk.path, hunk.chunks)
+			newContents, err := deriveNewContentsFromChunks(hunk.path, hunk.chunks)
 			if err != nil {
 				return affectedPaths{}, err
 			}
 			if hunk.movePath != "" {
-				err = makeParentDirs(ctx, fsys, hunk.movePath)
+				err = makeParentDirs(hunk.movePath)
 				if err != nil {
 					return affectedPaths{}, err
 				}
-				err = fsys.WriteFile(ctx, hunk.movePath, []byte(newContents), 0o644)
+				err = writePath(hunk.movePath, []byte(newContents), 0o644)
 				if err != nil {
 					return affectedPaths{},
 						fmt.Errorf("Failed to write file %s: %s", hunk.movePath, err)
 				}
-				err = fsys.Remove(ctx, hunk.path)
+				err = removePath(hunk.path)
 				if err != nil {
 					return affectedPaths{},
 						fmt.Errorf("Failed to remove original %s: %s", hunk.path, err)
 				}
 				affected.modified = append(affected.modified, hunk.movePath)
 			} else {
-				err = fsys.WriteFile(ctx, hunk.path, []byte(newContents), 0o644)
+				err = writePath(hunk.path, []byte(newContents), 0o644)
 				if err != nil {
 					return affectedPaths{},
 						fmt.Errorf("Failed to write file %s: %s", hunk.path, err)
@@ -476,10 +475,14 @@ func applyHunks(ctx context.Context, fsys sandbox.FS, hunks []patchHunk) (affect
 	return affected, nil
 }
 
-func makeParentDirs(ctx context.Context, fsys sandbox.FS, path string) error {
-	dir := filepath.Dir(path)
+func makeParentDirs(path string) error {
+	expanded, err := expandPath(path)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(expanded)
 	if dir != "" && dir != "." {
-		err := fsys.MkdirAll(ctx, dir, 0o755)
+		err := os.MkdirAll(dir, 0o755)
 		if err != nil {
 			return fmt.Errorf("Failed to create parent directories for %s: %s", path, err)
 		}
@@ -488,10 +491,10 @@ func makeParentDirs(ctx context.Context, fsys sandbox.FS, path string) error {
 }
 
 // Return the new contents of the file at path after applying the chunks to it.
-func deriveNewContentsFromChunks(ctx context.Context, fsys sandbox.FS, path string,
+func deriveNewContentsFromChunks(path string,
 	chunks []updateChunk) (string, error) {
 
-	buf, err := fsys.ReadFile(ctx, path)
+	buf, err := readPath(path)
 	if err != nil {
 		return "", fmt.Errorf("Failed to read file to update %s: %s", path, err)
 	}

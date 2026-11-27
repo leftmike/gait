@@ -11,7 +11,6 @@ import (
 	ollama "github.com/ollama/ollama/api"
 
 	"github.com/leftmike/gait/config"
-	"github.com/leftmike/gait/sandbox"
 	"github.com/leftmike/gait/tool"
 	"github.com/leftmike/gait/util"
 )
@@ -28,7 +27,6 @@ type ollamaModel struct {
 	numPredict   int
 	contextLimit int
 	tools        map[string]tool.Tool
-	sandbox      sandbox.Sandbox
 	toolDefs     ollama.Tools
 }
 
@@ -273,7 +271,7 @@ func (mdl *ollamaModel) Generate(ctx context.Context, ast State, opts *Options) 
 				fmt.Printf("Trace: calling %s(%s)\n", tc.Function.Name, args)
 			}
 
-			out, err := tool.CallTool(ctx, mdl.tools, tc.Function.Name, mdl.sandbox, args)
+			out, err := tool.CallTool(ctx, mdl.tools, tc.Function.Name, args)
 			if opts.Trace {
 				fmt.Printf("Trace: results from %s() -> (%s, ", tc.Function.Name,
 					util.Lines(out, 1, 160))
@@ -318,14 +316,13 @@ func toOllamaTools(tools map[string]tool.Tool) (ollama.Tools, error) {
 	return toolDefs, nil
 }
 
-func (mdl *ollamaModel) SetTools(tools map[string]tool.Tool, sb sandbox.Sandbox) error {
+func (mdl *ollamaModel) SetTools(tools map[string]tool.Tool) error {
 	toolDefs, err := toOllamaTools(tools)
 	if err != nil {
 		return err
 	}
 
 	mdl.tools = tools
-	mdl.sandbox = sb
 	mdl.toolDefs = toolDefs
 
 	return nil

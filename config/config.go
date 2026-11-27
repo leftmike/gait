@@ -11,10 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsimple"
-
-	"github.com/leftmike/gait/sandbox"
 )
 
 type ModelConfig struct {
@@ -34,48 +31,6 @@ type ClientConfig struct {
 	MaxTokens int    `hcl:"max_tokens,optional"`
 }
 
-type NetworkConfig struct {
-	Mode  string   `hcl:"mode"` // none, all, allow
-	Hosts []string `hcl:"hosts,optional"`
-}
-
-type SandboxConfig struct {
-	Name    string         `hcl:"name,label"`
-	Type    string         `hcl:"type"`
-	Read    []string       `hcl:"read,optional"`
-	Write   []string       `hcl:"write,optional"`
-	Deny    []string       `hcl:"deny,optional"`
-	Env     []string       `hcl:"env,optional"`
-	Network *NetworkConfig `hcl:"network,block"`
-	Backend hcl.Body       `hcl:",remain"`
-}
-
-func (sbCfg *SandboxConfig) Policy() (sandbox.Policy, error) {
-	p := sandbox.Policy{
-		ReadOnly:  sbCfg.Read,
-		ReadWrite: sbCfg.Write,
-		Deny:      sbCfg.Deny,
-		Env:       sbCfg.Env,
-	}
-
-	if sbCfg.Network != nil {
-		switch sbCfg.Network.Mode {
-		case "none":
-			p.Network.Mode = sandbox.NetNone
-		case "all":
-			p.Network.Mode = sandbox.NetAll
-		case "allow":
-			p.Network.Mode = sandbox.NetAllowList
-		default:
-			return sandbox.Policy{}, fmt.Errorf("sandbox %s: unknown network mode: %s",
-				sbCfg.Name, sbCfg.Network.Mode)
-		}
-		p.Network.Hosts = sbCfg.Network.Hosts
-	}
-
-	return p, nil
-}
-
 type MCPServer struct {
 	Name    string   `hcl:"name,label"`
 	Type    string   `hcl:"type,optional"`    // stdio, http, sse
@@ -86,20 +41,16 @@ type MCPServer struct {
 }
 
 type Config struct {
-	Provider       string          `hcl:"provider,optional"`
-	ClientConfigs  []ClientConfig  `hcl:"provider,block"`
-	Sandbox        string          `hcl:"sandbox,optional"`
-	SandboxConfigs []SandboxConfig `hcl:"sandbox,block"`
-	MCPServers     []MCPServer     `hcl:"mcpserver,block"`
-	Skills         []string        `hcl:"skills,optional"`
-	BraveAPIKey    string          `hcl:"brave_api_key,optional"`
+	Provider      string         `hcl:"provider,optional"`
+	ClientConfigs []ClientConfig `hcl:"provider,block"`
+	MCPServers    []MCPServer    `hcl:"mcpserver,block"`
+	Skills        []string       `hcl:"skills,optional"`
+	BraveAPIKey   string         `hcl:"brave_api_key,optional"`
 }
 
 type AgentConfig struct {
 	ModelConfig  ModelConfig
 	ClientConfig *ClientConfig
-	// SandboxConfig is nil when there is no sandbox.
-	SandboxConfig *SandboxConfig
 }
 
 func (cfg *Config) FindClientConfig(provider string) (ClientConfig, bool) {
@@ -110,16 +61,6 @@ func (cfg *Config) FindClientConfig(provider string) (ClientConfig, bool) {
 	}
 
 	return ClientConfig{}, false
-}
-
-func (cfg *Config) FindSandboxConfig(sandbox string) *SandboxConfig {
-	for _, sbCfg := range cfg.SandboxConfigs {
-		if strings.EqualFold(sandbox, sbCfg.Name) {
-			return &sbCfg
-		}
-	}
-
-	return nil
 }
 
 func configFilenames() []string {
@@ -179,19 +120,11 @@ func checkDuplicate(kind string, names []string) error {
 }
 
 func (cfg *Config) checkDuplicates() error {
-	var providers, sandboxes []string
+	var providers []string
 	for _, clntCfg := range cfg.ClientConfigs {
 		providers = append(providers, clntCfg.Provider)
 	}
-	for _, sbCfg := range cfg.SandboxConfigs {
-		sandboxes = append(sandboxes, sbCfg.Name)
-	}
-
-	err := checkDuplicate("provider", providers)
-	if err != nil {
-		return err
-	}
-	return checkDuplicate("sandbox", sandboxes)
+	return checkDuplicate("provider", providers)
 }
 
 func ParseFlags(fs *flag.FlagSet, args []string) (AgentConfig, *Config, error) {
@@ -210,7 +143,6 @@ func ParseFlags(fs *flag.FlagSet, args []string) (AgentConfig, *Config, error) {
 	var thoughts, hasThoughts bool
 	var effort string
 	var maxTokens int
-	var sandbox string
 	var braveAPIKey string
 
 	fs.StringVar(&configFilename, "config", "", "config filename")
@@ -236,7 +168,6 @@ func ParseFlags(fs *flag.FlagSet, args []string) (AgentConfig, *Config, error) {
 	})
 	fs.StringVar(&effort, "effort", "", "reasoning `effort`; depends on provider and model")
 	fs.IntVar(&maxTokens, "max-tokens", 0, "maximum output `tokens`")
-	fs.StringVar(&sandbox, "sandbox", "", "tool `sandbox`")
 	fs.StringVar(&braveAPIKey, "brave-apikey", "", "`api_key` for Brave Search")
 	err := fs.Parse(args)
 	if err != nil {
@@ -268,7 +199,6 @@ func ParseFlags(fs *flag.FlagSet, args []string) (AgentConfig, *Config, error) {
 	}
 
 	cfg := &Config{}
-	var sbCfg *SandboxConfig
 	if !noConfig {
 		var filenames []string
 		if configFilename != "" {
@@ -305,18 +235,6 @@ func ParseFlags(fs *flag.FlagSet, args []string) (AgentConfig, *Config, error) {
 		if maxTokens == 0 && ok {
 			maxTokens = clntCfg.MaxTokens
 		}
-
-		if sandbox == "" {
-			sandbox = cfg.Sandbox
-		}
-		if sandbox != "" && sandbox != "none" {
-			sbCfg = cfg.FindSandboxConfig(sandbox)
-			if sbCfg == nil {
-				return AgentConfig{}, nil, fmt.Errorf("unknown sandbox: %s", sandbox)
-			}
-		}
-	} else if sandbox != "" && sandbox != "none" {
-		return AgentConfig{}, nil, errors.New("sandbox flag requires a config")
 	}
 
 	if braveAPIKey != "" {
@@ -337,6 +255,5 @@ func ParseFlags(fs *flag.FlagSet, args []string) (AgentConfig, *Config, error) {
 			APIKey:   apiKey,
 			BaseURL:  baseURL,
 		},
-		SandboxConfig: sbCfg,
 	}, cfg, nil
 }

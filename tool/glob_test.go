@@ -9,8 +9,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-
-	"github.com/leftmike/gait/sandbox"
 )
 
 func TestGlobMatch(t *testing.T) {
@@ -59,11 +57,8 @@ func TestGlob(t *testing.T) {
 		}
 	}
 
+	t.Chdir(dir)
 	ctx := context.Background()
-	sb, err := sandbox.Open(ctx, "none", sandbox.Policy{Workdir: dir}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	for _, args := range []globArgs{
 		{Pattern: "**/*.go"},
@@ -74,7 +69,7 @@ func TestGlob(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out, err := glob(ctx, sb, buf)
+		out, err := glob(ctx, buf)
 		if err != nil {
 			t.Fatal(err)
 		}

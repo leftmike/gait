@@ -6,9 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"os"
 	"strings"
-
-	"github.com/leftmike/gait/sandbox"
 )
 
 // isBinary reports whether data looks like a binary (non-text) file. It uses
@@ -28,7 +27,7 @@ type editFileArgs struct {
 	ReplaceAll bool   `json:"replace_all,omitempty" gait:"replace all occurrences of old_string (default false)"`
 }
 
-func editFile(ctx context.Context, sb sandbox.Sandbox, buf []byte) (string, error) {
+func editFile(ctx context.Context, buf []byte) (string, error) {
 	var args editFileArgs
 	err := json.Unmarshal(buf, &args)
 	if err != nil {
@@ -42,7 +41,11 @@ func editFile(ctx context.Context, sb sandbox.Sandbox, buf []byte) (string, erro
 		return "", fmt.Errorf("old_string and new_string are identical")
 	}
 
-	data, err := sb.FS().ReadFile(ctx, args.Path)
+	path, err := expandPath(args.Path)
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
@@ -70,11 +73,11 @@ func editFile(ctx context.Context, sb sandbox.Sandbox, buf []byte) (string, erro
 	}
 
 	mode := fs.FileMode(0644)
-	info, err := sb.FS().Stat(ctx, args.Path)
+	info, err := os.Stat(path)
 	if err == nil {
 		mode = info.Mode()
 	}
-	err = sb.FS().WriteFile(ctx, args.Path, []byte(updated), mode)
+	err = os.WriteFile(path, []byte(updated), mode)
 	if err != nil {
 		return "", err
 	}

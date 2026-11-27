@@ -64,7 +64,7 @@ func callTool(t *testing.T, tools map[string]tool.Tool, name, args string) (stri
 	if !ok {
 		t.Fatalf("tool %s not found", name)
 	}
-	return tl.Func(t.Context(), nil, []byte(args))
+	return tl.Func(t.Context(), []byte(args))
 }
 
 func TestNewClientConfig(t *testing.T) {
