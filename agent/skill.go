@@ -1,4 +1,4 @@
-package skill
+package agent
 
 import (
 	"errors"
@@ -7,43 +7,43 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 )
 
-type skillFrontmatter struct {
-	Name          string            `yaml:"name"`        // Required
-	Description   string            `yaml:"description"` // Required
-	License       string            `yaml:"license"`
-	Compatibility string            `yaml:"compatibility"`
-	AllowedTools  string            `yaml:"allowed-tools"`
-	Metadata      map[string]string `yaml:"metadata"`
+type frontmatter struct {
+	Name        string `yaml:"name"`        // Required
+	Description string `yaml:"description"` // Required
+	NoModel     bool   `yaml:"disable-model-invocation"`
 }
 
-type Skill struct {
-	skillFrontmatter
-	Body string
-	Dir  string
+type skill struct {
+	name        string
+	description string
+	noModel     bool
+	dir         string
 }
 
-func readSkill(dir, name string) (*Skill, error) {
+func readSkill(dir, name string) (*skill, error) {
 	dir = filepath.Join(dir, name)
 	buf, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
 	if err != nil {
 		return nil, err
 	}
 
-	sf, body, err := parseSkill(name, string(buf))
+	sf, _, err := parseSkill(name, string(buf))
 	if err != nil {
 		return nil, err
 	}
 
-	return &Skill{
-		skillFrontmatter: sf,
-		Body:             body,
-		Dir:              dir,
+	return &skill{
+		name:        sf.Name,
+		description: sf.Description,
+		noModel:     sf.NoModel,
+		dir:         dir,
 	}, nil
 }
 
@@ -66,8 +66,8 @@ func splitFrontmatter(s string) (string, string, bool) {
 	return rest[:loc[0]], strings.TrimPrefix(rest[loc[1]:], "\n"), true
 }
 
-func parseSkill(name, s string) (skillFrontmatter, string, error) {
-	var sf skillFrontmatter
+func parseSkill(name, s string) (frontmatter, string, error) {
+	var sf frontmatter
 
 	front, body, ok := splitFrontmatter(strings.TrimLeft(s, "\ufeff \t\r\n"))
 	if !ok {
@@ -94,14 +94,10 @@ func parseSkill(name, s string) (skillFrontmatter, string, error) {
 		return sf, "", fmt.Errorf("skill description longer than 1024 characters: %s", name)
 	}
 
-	if utf8.RuneCountInString(sf.Compatibility) > 500 {
-		return sf, "", fmt.Errorf("skill compatibility longer than 500 characters: %s", name)
-	}
-
 	return sf, body, nil
 }
 
-func ReadDir(dir string) ([]*Skill, error) {
+func readSkills(dir string, skills []*skill) ([]*skill, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -111,7 +107,6 @@ func ReadDir(dir string) ([]*Skill, error) {
 		return nil, err
 	}
 
-	var skills []*Skill
 	var errs []error
 	for _, entry := range entries {
 		fi, err := os.Stat(filepath.Join(dir, entry.Name()))
@@ -126,7 +121,11 @@ func ReadDir(dir string) ([]*Skill, error) {
 			errs = append(errs, fmt.Errorf("%s: %w", filepath.Join(dir, entry.Name()), err))
 			continue
 		}
-		skills = append(skills, sk)
+
+		skills = append(slices.DeleteFunc(skills,
+			func(sk2 *skill) bool {
+				return sk2.name == sk.name
+			}), sk)
 	}
 
 	return skills, errors.Join(errs...)
@@ -134,36 +133,32 @@ func ReadDir(dir string) ([]*Skill, error) {
 
 var promptEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
-func SystemPrompt(skills []*Skill) string {
-	if len(skills) == 0 {
+func skillsPrompt(skills []*skill) string {
+	cnt := 0
+	for _, sk := range skills {
+		if !sk.noModel {
+			cnt += 1
+		}
+	}
+
+	if cnt == 0 {
 		return ""
 	}
 
 	var buf strings.Builder
-	buf.WriteString("<available_skills>\n")
-	for _, sk := range skills {
-		buf.WriteString("<skill>\n")
-		buf.WriteString("<name>\n")
-		buf.WriteString(promptEscaper.Replace(sk.Name))
-		buf.WriteString("\n</name>\n")
-		buf.WriteString("<description>\n")
-		buf.WriteString(promptEscaper.Replace(sk.Description))
-		buf.WriteString("\n</description>\n")
-		buf.WriteString("<location>\n")
-		buf.WriteString(promptEscaper.Replace(filepath.Join(sk.Dir, "SKILL.md")))
-		buf.WriteString("\n</location>\n")
-		buf.WriteString("</skill>\n")
-	}
-	buf.WriteString("</available_skills>")
-	return buf.String()
-}
+	buf.WriteString("<skills>\n")
+	buf.WriteString("Instructions the person keeps for particular kinds of task, one file each. Read a file when your task matches its description.\n")
 
-func FindSkill(skills []*Skill, name string) *Skill {
 	for _, sk := range skills {
-		if sk.Name == name {
-			return sk
+		if sk.noModel {
+			continue
 		}
+
+		fmt.Fprintf(&buf, "- %s: %s (%s)\n", promptEscaper.Replace(sk.name),
+			promptEscaper.Replace(sk.description),
+			promptEscaper.Replace(filepath.Join(sk.dir, "SKILL.md")))
 	}
 
-	return nil
+	buf.WriteString("</skills>\n")
+	return buf.String()
 }

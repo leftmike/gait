@@ -1,4 +1,4 @@
-package skill
+package agent
 
 import (
 	"fmt"
@@ -14,7 +14,7 @@ func TestParseSkill(t *testing.T) {
 	cases := []struct {
 		name string
 		s    string
-		sf   skillFrontmatter
+		sf   frontmatter
 		body string
 		fail bool
 	}{
@@ -26,7 +26,7 @@ description: a test skill for unit testing
 ---
 # Test Skill
 `,
-			sf: skillFrontmatter{
+			sf: frontmatter{
 				Name:        "test-skill",
 				Description: "a test skill for unit testing",
 			},
@@ -51,7 +51,7 @@ description: a test skill for unit testing
 ---
 Endmatter
 `,
-			sf: skillFrontmatter{
+			sf: frontmatter{
 				Name:        "test-skill",
 				Description: "a test skill for unit testing",
 			},
@@ -63,7 +63,7 @@ Endmatter
 		{
 			name: "test-skill",
 			s:    "---\r\nname: test-skill\r\ndescription: crlf\r\n---  \r\n# Test Skill\r\n",
-			sf: skillFrontmatter{
+			sf: frontmatter{
 				Name:        "test-skill",
 				Description: "crlf",
 			},
@@ -85,7 +85,7 @@ description: "   "
 name: test-skill
 description: no body
 ---`,
-			sf: skillFrontmatter{
+			sf: frontmatter{
 				Name:        "test-skill",
 				Description: "no body",
 			},
@@ -133,6 +133,7 @@ description: a test skill for unit testing
 			s: `---
 name: test-skill
 description: a test skill for unit testing
+disable-model-invocation: true
 license: MIT
 metadata:
     author: mike m
@@ -140,14 +141,10 @@ metadata:
 ---
 # Test Skill
 `,
-			sf: skillFrontmatter{
+			sf: frontmatter{
 				Name:        "test-skill",
 				Description: "a test skill for unit testing",
-				License:     "MIT",
-				Metadata: map[string]string{
-					"author":  "mike m",
-					"version": "1.0",
-				},
+				NoModel:     true,
 			},
 			body: `# Test Skill
 `,
@@ -190,7 +187,7 @@ description: a test skill for unit testing
 ---
 # Test Skill
 `,
-			sf: skillFrontmatter{
+			sf: frontmatter{
 				Name:        "1234567890123456789012345678901234567890123456789012345678901234",
 				Description: "a test skill for unit testing",
 			},
@@ -260,35 +257,22 @@ description: a test skill for unit testing
 	}
 }
 
-func testSkill(t *testing.T, fn string, sk *Skill, dir, name, desc, license, compat, allowed,
-	body string) {
-
-	if sk.Name != name {
-		t.Errorf("%s(%s) name got %s want %s", fn, dir, sk.Name, name)
+func testSkill(t *testing.T, fn string, sk *skill, dir, name, desc string, noModel bool) {
+	if sk.name != name {
+		t.Errorf("%s(%s) name got %s want %s", fn, dir, sk.name, name)
 	}
-	if sk.Description != desc {
-		t.Errorf("%s(%s) description got %s want %s", fn, dir, sk.Description, desc)
+	if sk.description != desc {
+		t.Errorf("%s(%s) description got %s want %s", fn, dir, sk.description, desc)
 	}
-	if sk.License != license {
-		t.Errorf("%s(%s) license got %s want %s", fn, dir, sk.License, license)
+	if sk.noModel != noModel {
+		t.Errorf("%s(%s) no model got %v want %v", fn, dir, sk.noModel, noModel)
 	}
-	if sk.Compatibility != compat {
-		t.Errorf("%s(%s) compatibility got %s want %s", fn, dir, sk.Compatibility, compat)
-	}
-	if sk.AllowedTools != allowed {
-		t.Errorf("%s(%s) allowed tools got %s want %s", fn, dir, sk.AllowedTools, allowed)
-	}
-	if sk.Body != body {
-		t.Errorf("%s(%s) body got `%s` want `%s`", fn, dir, sk.Body, body)
-	}
-	if sk.Dir != dir {
-		t.Errorf("%s(%s) name got %s want %s", fn, dir, sk.Dir, dir)
+	if sk.dir != dir {
+		t.Errorf("%s(%s) name got %s want %s", fn, dir, sk.dir, dir)
 	}
 }
 
-func testReadSkill(t *testing.T, tempDir, name, desc, license, compat, allowed,
-	body string) *Skill {
-
+func testReadSkill(t *testing.T, tempDir, name, desc string, noModel bool) *skill {
 	dir := filepath.Join(tempDir, name)
 	sk, err := readSkill(tempDir, name)
 	if err != nil {
@@ -296,7 +280,7 @@ func testReadSkill(t *testing.T, tempDir, name, desc, license, compat, allowed,
 		return nil
 	}
 
-	testSkill(t, "readSkill", sk, dir, name, desc, license, compat, allowed, body)
+	testSkill(t, "readSkill", sk, dir, name, desc, noModel)
 	return sk
 }
 
@@ -338,15 +322,7 @@ metadata:
 		t.Fatal(err)
 	}
 
-	sk := testReadSkill(t, tempDir, name, desc, license, compat, allowed, body)
-	if sk != nil {
-		if sk.Metadata["author"] != author {
-			t.Errorf("readSkill(%s) author got %s want %s", dir, sk.Metadata["author"], author)
-		}
-		if sk.Metadata["version"] != version {
-			t.Errorf("readSkill(%s) version got %s want %s", dir, sk.Metadata["version"], version)
-		}
-	}
+	testReadSkill(t, tempDir, name, desc, false)
 }
 
 func TestReadDir(t *testing.T) {
@@ -386,19 +362,19 @@ description: Skill %s
 		t.Fatal(err)
 	}
 
-	skills, err := ReadDir(tempDir)
+	skills, err := readSkills(tempDir, nil)
 	if err != nil {
-		t.Errorf("ReadDir() failed with %s", err)
+		t.Errorf("readSkills() failed with %s", err)
 	}
 	if len(skills) != len(names) {
-		t.Errorf("ReadDir() returned %d skills, want %d", len(skills), len(names))
+		t.Errorf("readSkills() returned %d skills, want %d", len(skills), len(names))
 	}
 
 	for _, sk := range skills {
-		testSkill(t, "ReadDir", sk, filepath.Join(tempDir, sk.Name), sk.Name, "Skill "+sk.Name,
-			"", "", "", sk.Name)
-		if !slices.Contains(names, sk.Name) {
-			t.Errorf("ReadDir() unexpected skill name %s", sk.Name)
+		testSkill(t, "readSkills", sk, filepath.Join(tempDir, sk.name), sk.name, "Skill "+sk.name,
+			false)
+		if !slices.Contains(names, sk.name) {
+			t.Errorf("readSkills() unexpected skill name %s", sk.name)
 		}
 	}
 }
@@ -428,74 +404,67 @@ func TestReadDirErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	skills, err := ReadDir(tempDir)
+	skills, err := readSkills(tempDir, nil)
 	var got []string
 	for _, sk := range skills {
-		got = append(got, sk.Name)
+		got = append(got, sk.name)
 	}
 	slices.Sort(got)
 	if want := []string{"good-skill", "linked-skill"}; !slices.Equal(got, want) {
-		t.Errorf("ReadDir() got skills %v want %v", got, want)
+		t.Errorf("readSkills() got skills %v want %v", got, want)
 	}
 
 	if err == nil {
-		t.Fatal("ReadDir() did not return errors for invalid skills")
+		t.Fatal("readSkills() did not return errors for invalid skills")
 	}
 	for _, dir := range []string{"wrong-name", "no-description"} {
 		if !strings.Contains(err.Error(), filepath.Join(tempDir, dir)) {
-			t.Errorf("ReadDir() error missing %s: %s", dir, err)
+			t.Errorf("readSkills() error missing %s: %s", dir, err)
 		}
 	}
 }
 
-func TestSystemPrompt(t *testing.T) {
-	skills := []*Skill{
+func TestSkillsPrompt(t *testing.T) {
+	skills := []*skill{
 		{
-			skillFrontmatter: skillFrontmatter{
-				Name:        "test-skill",
-				Description: "A test skill",
-			},
-			Dir: "/home/user/skills/test-skill",
+			name:        "test-skill",
+			description: "A test skill",
+			dir:         "/home/user/skills/test-skill",
 		},
 		{
-			skillFrontmatter: skillFrontmatter{
-				Name:        "another-skill",
-				Description: "Another <test> skill & it's \"quoted\"",
-			},
-			Dir: "/home/user/skills/another-skill",
+			name:        "another-skill",
+			description: "Another <test> skill & it's \"quoted\"",
+			dir:         "/home/user/skills/another-skill",
+		},
+		{
+			name:        "and-another",
+			description: "Should not show up in the prompt",
+			noModel:     true,
 		},
 	}
 
-	s := SystemPrompt(skills)
+	r := `<skills>
+Instructions the person keeps for particular kinds of task, one file each. Read a file when your task matches its description.
+- test-skill: A test skill (/home/user/skills/test-skill/SKILL.md)
+- another-skill: Another &lt;test&gt; skill &amp; it's "quoted" (/home/user/skills/another-skill/SKILL.md)
+</skills>
+`
 
-	if !strings.Contains(s, "<available_skills>") {
-		t.Error("Prompt() missing <available_skills> tag")
-	}
-	if !strings.Contains(s, "</available_skills>") {
-		t.Error("Prompt() missing </available_skills> tag")
-	}
-	if !strings.Contains(s, "test-skill") {
-		t.Error("Prompt() missing skill name")
-	}
-	if !strings.Contains(s, "A test skill") {
-		t.Error("Prompt() missing skill description")
-	}
-	if !strings.Contains(s, "/home/user/skills/test-skill/SKILL.md") {
-		t.Error("Prompt() missing skill location")
-	}
-	if !strings.Contains(s, `Another &lt;test&gt; skill &amp; it's "quoted"`) {
-		t.Errorf("Prompt() should escape only &, <, and >: %s", s)
+	s := skillsPrompt(skills)
+
+	if s != r {
+		t.Errorf("skillsPrompt() got %s\nwant %s", s, r)
 	}
 }
 
-func TestSystemPromptEmpty(t *testing.T) {
-	s := SystemPrompt(nil)
+func TestSkillsPromptEmpty(t *testing.T) {
+	s := skillsPrompt(nil)
 	if s != "" {
-		t.Errorf(`Prompt(nil) got %q want ""`, s)
+		t.Errorf(`skillsPrompt(nil) got %q want ""`, s)
 	}
 
-	s = SystemPrompt([]*Skill{})
+	s = skillsPrompt([]*skill{})
 	if s != "" {
-		t.Errorf(`Prompt([]) got %q want ""`, s)
+		t.Errorf(`skillsPrompt([]) got %q want ""`, s)
 	}
 }

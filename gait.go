@@ -81,7 +81,7 @@ func interact(agnt *agent.Agent, opts *model.Options) error {
 	}
 
 	st := agnt.Client.NewState()
-	agnt.SystemPrompt(st)
+	// XXX: agnt.SystemPrompt(st)
 
 	ctx := context.Background()
 	for {

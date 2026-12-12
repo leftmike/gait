@@ -8,7 +8,6 @@ import (
 
 	"github.com/leftmike/gait/agent"
 	"github.com/leftmike/gait/model"
-	"github.com/leftmike/gait/skill"
 )
 
 var (
@@ -263,42 +262,44 @@ func slashEffort(agnt *agent.Agent, st model.State, args []string) error {
 }
 
 func slashSkills(agnt *agent.Agent, st model.State, args []string) error {
-	if len(args) == 0 {
-		for _, sk := range agnt.Skills {
-			fmt.Println(sk.Name)
-		}
-	} else {
-		for i, arg := range args {
-			if i > 0 {
-				fmt.Println()
+	// XXX
+	/*
+		if len(args) == 0 {
+			for _, sk := range agnt.Skills {
+				fmt.Println(sk.Name)
 			}
+		} else {
+			for i, arg := range args {
+				if i > 0 {
+					fmt.Println()
+				}
 
-			sk := skill.FindSkill(agnt.Skills, arg)
-			if sk == nil {
-				return fmt.Errorf("skill not found: %s", arg)
-			}
+				sk := skill.FindSkill(agnt.Skills, arg)
+				if sk == nil {
+					return fmt.Errorf("skill not found: %s", arg)
+				}
 
-			fmt.Printf("name: %s\n", sk.Name)
-			fmt.Printf("description: %s\n", sk.Description)
-			fmt.Printf("directory: %s\n", sk.Dir)
-			if sk.License != "" {
-				fmt.Printf("license: %s\n", sk.License)
-			}
-			if sk.Compatibility != "" {
-				fmt.Printf("compatibility: %s\n", sk.Compatibility)
-			}
-			if sk.AllowedTools != "" {
-				fmt.Printf("allowed tools: %s\n", sk.AllowedTools)
-			}
-			if len(sk.Metadata) > 0 {
-				fmt.Println("metadata:")
-				for k, v := range sk.Metadata {
-					fmt.Printf("    %s: %s\n", k, v)
+				fmt.Printf("name: %s\n", sk.Name)
+				fmt.Printf("description: %s\n", sk.Description)
+				fmt.Printf("directory: %s\n", sk.Dir)
+				if sk.License != "" {
+					fmt.Printf("license: %s\n", sk.License)
+				}
+				if sk.Compatibility != "" {
+					fmt.Printf("compatibility: %s\n", sk.Compatibility)
+				}
+				if sk.AllowedTools != "" {
+					fmt.Printf("allowed tools: %s\n", sk.AllowedTools)
+				}
+				if len(sk.Metadata) > 0 {
+					fmt.Println("metadata:")
+					for k, v := range sk.Metadata {
+						fmt.Printf("    %s: %s\n", k, v)
+					}
 				}
 			}
 		}
-	}
-
+	*/
 	return nil
 }
 
