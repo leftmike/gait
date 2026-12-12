@@ -11,12 +11,20 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/tool"
 )
 
+type MCPServer struct {
+	Name    string   `hcl:"name,label"`
+	Type    string   `hcl:"type,optional"`    // stdio, http, sse
+	Command string   `hcl:"command,optional"` // stdio
+	Args    []string `hcl:"args,optional"`    // stdio
+	URL     string   `hcl:"url,optional"`     // http, sse
+	// Headers
+}
+
 type Client struct {
-	svrCfg    config.MCPServer
+	svrCfg    MCPServer
 	verbose   bool
 	clnt      *sdk.Client
 	sess      *sdk.ClientSession
@@ -26,7 +34,7 @@ type Client struct {
 	tools     []*sdk.Tool
 }
 
-func NewClient(ctx context.Context, svrCfg config.MCPServer, verbose bool) (*Client, error) {
+func NewClient(ctx context.Context, svrCfg MCPServer, verbose bool) (*Client, error) {
 	switch svrCfg.Type {
 	case "", "stdio":
 		if svrCfg.Command == "" {

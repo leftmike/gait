@@ -10,7 +10,6 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/tool"
 )
 
@@ -49,7 +48,7 @@ func newTestClient(t *testing.T, withTools bool) *Client {
 	t.Helper()
 
 	clnt, err := NewClient(t.Context(),
-		config.MCPServer{Name: "test", Type: "http", URL: newTestServer(t, withTools)}, false)
+		MCPServer{Name: "test", Type: "http", URL: newTestServer(t, withTools)}, false)
 	if err != nil {
 		t.Fatalf("NewClient() failed with %s", err)
 	}
@@ -69,14 +68,14 @@ func callTool(t *testing.T, tools map[string]tool.Tool, name, args string) (stri
 
 func TestNewClientConfig(t *testing.T) {
 	cases := []struct {
-		cfg config.MCPServer
+		cfg MCPServer
 		err string
 	}{
-		{cfg: config.MCPServer{Name: "a"}, err: "missing command"},
-		{cfg: config.MCPServer{Name: "b", Type: "stdio"}, err: "missing command"},
-		{cfg: config.MCPServer{Name: "c", Type: "sse"}, err: "missing URL"},
-		{cfg: config.MCPServer{Name: "d", Type: "http"}, err: "missing URL"},
-		{cfg: config.MCPServer{Name: "e", Type: "bogus"}, err: "unknown MCP server type"},
+		{cfg: MCPServer{Name: "a"}, err: "missing command"},
+		{cfg: MCPServer{Name: "b", Type: "stdio"}, err: "missing command"},
+		{cfg: MCPServer{Name: "c", Type: "sse"}, err: "missing URL"},
+		{cfg: MCPServer{Name: "d", Type: "http"}, err: "missing URL"},
+		{cfg: MCPServer{Name: "e", Type: "bogus"}, err: "unknown MCP server type"},
 	}
 
 	for _, c := range cases {

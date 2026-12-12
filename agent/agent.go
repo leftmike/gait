@@ -1,12 +1,10 @@
 package agent
 
 import (
-	"context"
 	"errors"
 	"fmt"
 
 	"github.com/leftmike/gait/config"
-	"github.com/leftmike/gait/mcp"
 	"github.com/leftmike/gait/model"
 	"github.com/leftmike/gait/skill"
 	"github.com/leftmike/gait/tool"
@@ -19,17 +17,6 @@ type Agent struct {
 	Tools       map[string]tool.Tool
 
 	Skills []*skill.Skill
-	clnts  []*mcp.Client // XXX: rename field
-}
-
-func (agnt *Agent) AddServer(ctx context.Context, svrCfg config.MCPServer, verbose bool) error {
-	clnt, err := mcp.NewClient(ctx, svrCfg, verbose)
-	if err != nil {
-		return err
-	}
-	clnt.AddTools(agnt.Tools)
-	agnt.clnts = append(agnt.clnts, clnt)
-	return nil
 }
 
 func (agnt *Agent) AddSkill(dir string) error {

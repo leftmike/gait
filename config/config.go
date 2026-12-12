@@ -31,19 +31,9 @@ type ClientConfig struct {
 	MaxTokens int    `hcl:"max_tokens,optional"`
 }
 
-type MCPServer struct {
-	Name    string   `hcl:"name,label"`
-	Type    string   `hcl:"type,optional"`    // stdio, http, sse
-	Command string   `hcl:"command,optional"` // stdio
-	Args    []string `hcl:"args,optional"`    // stdio
-	URL     string   `hcl:"url,optional"`     // http, sse
-	// Headers
-}
-
 type Config struct {
 	Provider      string         `hcl:"provider,optional"`
 	ClientConfigs []ClientConfig `hcl:"provider,block"`
-	MCPServers    []MCPServer    `hcl:"mcpserver,block"`
 	Skills        []string       `hcl:"skills,optional"`
 	BraveAPIKey   string         `hcl:"brave_api_key,optional"`
 }

@@ -1,10 +1,13 @@
 /*
 To Do:
+- remove mcp
+- move skills into agent
+- move bash into agent
+- remove all other tools
+- move loop into agent
+
 - Slash commands
 -- /export: export the current conversation to a file or clipboard
--- /mcp: manage mcp servers / list configured mcp tools
--- /mcp__<server>__<prompt>: expose the <prompt> at <server>
--- /tools -- list tools
 
 - Qwen 3.8 27B
 
@@ -34,14 +37,11 @@ To Do:
 
 - log everything
 
-- mcp/Client.WithSession: only Ping if session not used in longer than 250ms
 - Read Claude desktop config file
 - Read Claude code config file
 - Read OpenAI config file (if possible)
 - Read Google config file (if possible)
 - https://github.com/kenn-io/agentsview
-
-- mcp servers: at startup, load them in separate go routines and don't wait on them
 
 - OpenAI Codex
 -- API access via codex: https://simonwillison.net/2026/Apr/23/gpt-5-5/
@@ -206,27 +206,6 @@ func main() {
 		Model:       mdl,
 		Tools:       tools,
 	}
-
-	/*
-		for _, dir := range cfg.Skills {
-			err := agnt.AddSkill(dir)
-			if err != nil && verbose {
-				fmt.Printf("%s: %s\n", dir, err)
-			}
-		}
-
-		ctx := context.Background()
-		for _, svrCfg := range cfg.MCPServers {
-			err := agnt.AddServer(ctx, svrCfg, verbose)
-			if verbose {
-				if err != nil {
-					fmt.Printf("mcp server %v failed: %s", svrCfg, err)
-				} else {
-					fmt.Printf("mcp server: %s\n", svrCfg.Name)
-				}
-			}
-		}
-	*/
 
 	err = interact(&agnt, opts)
 	if err != nil {
