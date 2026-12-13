@@ -202,36 +202,3 @@ func CallTool(ctx context.Context, tools map[string]Tool, name string,
 
 	return tl.Func(ctx, args)
 }
-
-func All() map[string]Tool {
-	return map[string]Tool{
-		ApplyPatch.Name:   ApplyPatch,
-		Bash.Name:         Bash,
-		EditFile.Name:     EditFile,
-		Glob.Name:         Glob,
-		Grep.Name:         Grep,
-		ReadFile.Name:     ReadFile,
-		Shell.Name:        Shell,
-		ShellCommand.Name: ShellCommand,
-		WriteFile.Name:    WriteFile,
-	}
-}
-
-func Anthropic() map[string]Tool {
-	return map[string]Tool{
-		Bash.Name:      Bash,
-		EditFile.Name:  EditFile,
-		Glob.Name:      Glob,
-		Grep.Name:      Grep,
-		ReadFile.Name:  ReadFile,
-		WriteFile.Name: WriteFile,
-	}
-}
-
-func OpenAI() map[string]Tool {
-	return map[string]Tool{
-		ApplyPatch.Name:   ApplyPatch,
-		Shell.Name:        Shell,
-		ShellCommand.Name: ShellCommand,
-	}
-}

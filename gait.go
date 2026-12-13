@@ -184,21 +184,13 @@ func main() {
 		fmt.Println(agntCfg.ClientConfig.Provider, agntCfg.ModelConfig.Model)
 	}
 
-	var tools map[string]tool.Tool
-	switch agntCfg.ClientConfig.Provider {
-	case "anthropic":
-		tools = tool.Anthropic()
-	case "openai":
-		tools = tool.OpenAI()
-	default:
-		tools = tool.All()
-	}
-
 	agnt := agent.Agent{
 		AgentConfig: agntCfg,
 		Client:      clnt,
 		Model:       mdl,
-		Tools:       tools,
+		Tools: map[string]tool.Tool{
+			tool.Bash.Name: tool.Bash,
+		},
 	}
 
 	err = interact(&agnt, opts)
