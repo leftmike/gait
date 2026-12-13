@@ -1,10 +1,12 @@
 /*
 To Do:
 - remove mcp
-- move skills into agent
 - move bash into agent
 - remove all other tools
 - move loop into agent
+
+- if no provider is specified, pick one
+- if no model is specified, pick one; maybe also if an unavailable one is specified
 
 - Slash commands
 -- /export: export the current conversation to a file or clipboard
@@ -14,19 +16,9 @@ To Do:
 
 - https://github.com/perplexityai/numbat
 
-- web_fetch: get user confirmation / config of domains / urls to fetch
-- claude code builtin tools: Bash, Edit, Write, Read, Glob, Grep, Agent, WebFetch, WebSearch,
-  AskUserQuestion, ExitPlanMode
-- remove brave search?
-- opencode tools: https://opencode.ai/v2/docs/tools/
-- web search: https://opencode.ai/v2/docs/websearch
-
 - tool search tool: https://www.anthropic.com/engineering/advanced-tool-use
 
 - channels: https://code.claude.com/docs/en/channels-reference
-
-
-- allow programatic tool calling
 
 - open telemetry
 
@@ -157,6 +149,7 @@ func main() {
 		fmt.Printf("%s: %s\n", os.Args[0], err)
 		os.Exit(1)
 	}
+	_ = cfg // XXX
 
 	opts := &model.Options{
 		Verbose: verbose,
@@ -194,11 +187,11 @@ func main() {
 	var tools map[string]tool.Tool
 	switch agntCfg.ClientConfig.Provider {
 	case "anthropic":
-		tools = tool.Anthropic(cfg.BraveAPIKey)
+		tools = tool.Anthropic()
 	case "openai":
 		tools = tool.OpenAI()
 	default:
-		tools = tool.All(cfg.BraveAPIKey)
+		tools = tool.All()
 	}
 
 	agnt := agent.Agent{

@@ -12,6 +12,7 @@ require (
 	github.com/ollama/ollama v0.30.11
 	github.com/openai/openai-go/v3 v3.22.0
 	github.com/peterh/liner v1.2.2
+	golang.org/x/sys v0.43.0
 	google.golang.org/genai v1.46.0
 	gopkg.in/yaml.v3 v3.0.1
 )
@@ -63,7 +64,6 @@ require (
 	golang.org/x/net v0.50.0 // indirect
 	golang.org/x/oauth2 v0.35.0 // indirect
 	golang.org/x/sync v0.20.0 // indirect
-	golang.org/x/sys v0.43.0 // indirect
 	golang.org/x/text v0.34.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	golang.org/x/tools v0.42.0 // indirect

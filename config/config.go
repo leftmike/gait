@@ -35,7 +35,6 @@ type Config struct {
 	Provider      string         `hcl:"provider,optional"`
 	ClientConfigs []ClientConfig `hcl:"provider,block"`
 	Skills        []string       `hcl:"skills,optional"`
-	BraveAPIKey   string         `hcl:"brave_api_key,optional"`
 }
 
 type AgentConfig struct {
@@ -133,7 +132,6 @@ func ParseFlags(fs *flag.FlagSet, args []string) (AgentConfig, *Config, error) {
 	var thoughts, hasThoughts bool
 	var effort string
 	var maxTokens int
-	var braveAPIKey string
 
 	fs.StringVar(&configFilename, "config", "", "config filename")
 	fs.BoolVar(&noConfig, "no-config", false, "do not load config")
@@ -158,7 +156,6 @@ func ParseFlags(fs *flag.FlagSet, args []string) (AgentConfig, *Config, error) {
 	})
 	fs.StringVar(&effort, "effort", "", "reasoning `effort`; depends on provider and model")
 	fs.IntVar(&maxTokens, "max-tokens", 0, "maximum output `tokens`")
-	fs.StringVar(&braveAPIKey, "brave-apikey", "", "`api_key` for Brave Search")
 	err := fs.Parse(args)
 	if err != nil {
 		return AgentConfig{}, nil, err
@@ -225,12 +222,6 @@ func ParseFlags(fs *flag.FlagSet, args []string) (AgentConfig, *Config, error) {
 		if maxTokens == 0 && ok {
 			maxTokens = clntCfg.MaxTokens
 		}
-	}
-
-	if braveAPIKey != "" {
-		cfg.BraveAPIKey = braveAPIKey
-	} else if cfg.BraveAPIKey == "" {
-		cfg.BraveAPIKey = os.Getenv("BRAVE_API_KEY")
 	}
 
 	return AgentConfig{
