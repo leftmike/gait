@@ -7,17 +7,19 @@ import (
 )
 
 func TestBash(t *testing.T) {
-	// Combined stdout and stderr are returned.
-	out := callJSON(t, bash, bashArgs{Command: "echo out; echo err 1>&2"})
-	if out != "out\nerr\n" {
-		t.Fatalf("bash = %q, want %q", out, "out\nerr\n")
+	out, err := bashRun(t, bashArgs{Command: "echo out; echo err 1>&2"})
+	if err != nil || out != "out\nerr\n" {
+		t.Fatalf("bash = %q, %v, want %q", out, err, "out\nerr\n")
 	}
 
-	// A non-zero exit status is an error.
-	callJSONErr(t, bash, bashArgs{Command: "exit 3"})
+	_, err = bashRun(t, bashArgs{Command: "echo partial; exit 3"})
+	if err == nil || !strings.Contains(err.Error(), "partial") || !strings.Contains(err.Error(), "exit status 3") {
+		t.Fatalf("expected exit status error with output, got %v", err)
+	}
 
-	// An empty command is rejected.
-	callJSONErr(t, bash, bashArgs{Command: "   "})
+	if _, err := bashRun(t, bashArgs{Command: "   "}); err == nil {
+		t.Fatal("expected error for empty command")
+	}
 }
 
 func TestBashTimeout(t *testing.T) {

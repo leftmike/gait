@@ -1,9 +1,12 @@
 package tool
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
 	"time"
 )
@@ -48,28 +51,42 @@ func bash(ctx context.Context, buf []byte) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	res, err := runCommand(ctx, []string{"bash", "-c", args.Command}, "")
+	c := exec.CommandContext(ctx, "bash", "-lc", args.Command)
+	var out bytes.Buffer
+	c.Stdout = &out
+	c.Stderr = &out
+	killGroupOnCancel(c)
+	c.WaitDelay = time.Second
+
+	err = c.Run()
 
 	// Report a timeout explicitly rather than as an opaque signal error.
 	if ctx.Err() == context.DeadlineExceeded {
 		return "", fmt.Errorf("command timed out after %s", timeout)
 	}
-	if err != nil {
+
+	exitCode := 0
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		exitCode = exitErr.ExitCode()
+	} else if errors.Is(err, exec.ErrWaitDelay) {
+		exitCode = c.ProcessState.ExitCode()
+	} else if err != nil {
 		return "", err
 	}
 
-	result := string(res.output)
+	result := out.String()
 	if len(result) > bashMaxOutput {
 		result = result[:bashMaxOutput] + "\n... (output truncated)"
 	}
 
 	// A non-zero exit status is reported alongside any output the command
 	// produced so the model can see both.
-	if res.exitCode != 0 {
+	if exitCode != 0 {
 		if result != "" {
-			return "", fmt.Errorf("%s\nexit status %d", result, res.exitCode)
+			return "", fmt.Errorf("%s\nexit status %d", result, exitCode)
 		}
-		return "", fmt.Errorf("exit status %d", res.exitCode)
+		return "", fmt.Errorf("exit status %d", exitCode)
 	}
 
 	return result, nil

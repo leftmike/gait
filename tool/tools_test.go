@@ -1,7 +1,6 @@
 package tool
 
 import (
-	"context"
 	"encoding/json"
 	"reflect"
 	"sort"
@@ -9,30 +8,6 @@ import (
 
 	"github.com/invopop/jsonschema"
 )
-
-func callJSON(t *testing.T, fn ToolFunc, v any) string {
-	t.Helper()
-	buf, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := fn(context.Background(), buf)
-	if err != nil {
-		t.Fatalf("tool returned error: %s", err)
-	}
-	return out
-}
-
-func callJSONErr(t *testing.T, fn ToolFunc, v any) {
-	t.Helper()
-	buf, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := fn(context.Background(), buf); err == nil {
-		t.Fatalf("expected error, got none")
-	}
-}
 
 func walkSchema(scm map[string]any, fn func(scm map[string]any)) {
 	fn(scm)
