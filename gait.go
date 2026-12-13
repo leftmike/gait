@@ -8,6 +8,7 @@ To Do:
 
 - Slash commands
 -- /export: export the current conversation to a file or clipboard
+-- expose skills as slash commands
 
 - Qwen 3.8 27B
 
