@@ -257,7 +257,7 @@ description: a test skill for unit testing
 	}
 }
 
-func testSkill(t *testing.T, fn string, sk *skill, dir, name, desc string, noModel bool) {
+func testSkill(t *testing.T, fn string, sk *Skill, dir, name, desc string, noModel bool) {
 	if sk.name != name {
 		t.Errorf("%s(%s) name got %s want %s", fn, dir, sk.name, name)
 	}
@@ -272,7 +272,7 @@ func testSkill(t *testing.T, fn string, sk *skill, dir, name, desc string, noMod
 	}
 }
 
-func testReadSkill(t *testing.T, tempDir, name, desc string, noModel bool) *skill {
+func testReadSkill(t *testing.T, tempDir, name, desc string, noModel bool) *Skill {
 	dir := filepath.Join(tempDir, name)
 	sk, err := readSkill(tempDir, name)
 	if err != nil {
@@ -425,7 +425,7 @@ func TestReadDirErrors(t *testing.T) {
 }
 
 func TestSkillsPrompt(t *testing.T) {
-	skills := []*skill{
+	skills := []*Skill{
 		{
 			name:        "test-skill",
 			description: "A test skill",
@@ -463,7 +463,7 @@ func TestSkillsPromptEmpty(t *testing.T) {
 		t.Errorf(`skillsPrompt(nil) got %q want ""`, s)
 	}
 
-	s = skillsPrompt([]*skill{})
+	s = skillsPrompt([]*Skill{})
 	if s != "" {
 		t.Errorf(`skillsPrompt([]) got %q want ""`, s)
 	}

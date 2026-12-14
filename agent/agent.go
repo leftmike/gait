@@ -1,22 +1,83 @@
 package agent
 
 import (
+	"context"
+
 	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/model"
 	"github.com/leftmike/gait/tool"
 )
 
 type Agent struct {
-	SkillDirs []string
-
-	AgentConfig config.AgentConfig
-	Client      model.Client
-	Model       model.Model
-	Tools       map[string]tool.Tool
-
-	skills []*skill
+	clnt   model.Client
+	mdl    model.Model
+	st     model.State
+	skills []*Skill
 }
 
+func NewAgent(clntCfg *config.ClientConfig, mdlCfg config.ModelConfig,
+	tools map[string]tool.Tool) (*Agent, error) {
+
+	clnt, err := model.NewClient(clntCfg)
+	if err != nil {
+		return nil, err
+	}
+
+	mdl, err := clnt.NewModel(mdlCfg)
+	if err != nil {
+		return nil, err
+	}
+
+	err = mdl.SetTools(tools)
+	if err != nil {
+		return nil, err
+	}
+
+	// XXX: init skills: ~/.gait/skills; .agents/skills; .gait/skills (git root) and cwd
+	// XXX: system prompt and initial context
+
+	return &Agent{
+		clnt: clnt,
+		mdl:  mdl,
+		st:   clnt.NewState(),
+	}, nil
+}
+
+// XXX: return the model response and make stpfn optional
+func (ag *Agent) Generate(ctx context.Context, prompt string, stpfn func(stp model.Step) error,
+	opts *model.Options) error {
+
+	ag.st.Prompt(prompt)
+	n := ag.st.Len()
+
+	err := ag.mdl.Generate(ctx, ag.st, opts)
+	if err != nil {
+		return err
+	}
+
+	for n < ag.st.Len() {
+		stp := ag.st.Step(n)
+		n += 1
+
+		err := stpfn(stp)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (ag *Agent) Skills() []*Skill {
+	return ag.skills
+}
+
+// XXX: is this really needed?
+func (ag *Agent) Client() model.Client {
+	return ag.clnt
+}
+
+/*
 func (ag *Agent) initSkills() {
 	for _, dir := range ag.SkillDirs {
 		var err error
@@ -24,6 +85,7 @@ func (ag *Agent) initSkills() {
 		_ = err // XXX: log the error
 	}
 }
+*/
 
 /*
 <context>

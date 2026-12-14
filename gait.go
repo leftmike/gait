@@ -1,10 +1,8 @@
 /*
 To Do:
 - remove mcp
-- move bash into agent
-- remove all other tools
-- move loop into agent
-
+- model.Generate should take a stpfn func like agent.Generate
+- make bash tool the same as the one in freehand
 - if no provider is specified, pick one
 - if no model is specified, pick one; maybe also if an unavailable one is specified
 
@@ -64,6 +62,7 @@ var (
 	trace   bool
 )
 
+/*
 func interact(agnt *agent.Agent, opts *model.Options) error {
 	line := liner.NewLiner()
 	defer line.Close()
@@ -135,6 +134,7 @@ func interact(agnt *agent.Agent, opts *model.Options) error {
 
 	return nil
 }
+*/
 
 func main() {
 	fs := flag.NewFlagSet("gait", flag.ExitOnError)
@@ -156,45 +156,119 @@ func main() {
 		Trace:   trace,
 	}
 
-	clnt, err := model.NewClient(agntCfg.ClientConfig)
-	if err != nil {
-		fmt.Printf("%s: %s\n", os.Args[0], err)
-		os.Exit(1)
-	}
-
-	mdl, err := clnt.NewModel(agntCfg.ModelConfig)
-	if err != nil {
-		fmt.Printf("%s: %s\n", os.Args[0], err)
-
-		fmt.Print("available models: ")
-		var comma bool
-		for _, id := range sortModels(clnt.ListModels(), "id") {
-			if comma {
-				fmt.Print(", ")
-			}
-			fmt.Print(id)
-			comma = true
-		}
-		fmt.Println()
-
-		os.Exit(1)
-	}
-
-	if verbose {
-		fmt.Println(agntCfg.ClientConfig.Provider, agntCfg.ModelConfig.Model)
-	}
-
-	agnt := agent.Agent{
-		AgentConfig: agntCfg,
-		Client:      clnt,
-		Model:       mdl,
-		Tools: map[string]tool.Tool{
+	ag, err := agent.NewAgent(agntCfg.ClientConfig, agntCfg.ModelConfig,
+		map[string]tool.Tool{
 			tool.Bash.Name: tool.Bash,
-		},
-	}
-
-	err = interact(&agnt, opts)
+		})
 	if err != nil {
 		fmt.Printf("%s: %s\n", os.Args[0], err)
+		os.Exit(1)
 	}
+
+	line := liner.NewLiner()
+	defer line.Close()
+
+	ctx := context.Background()
+	for {
+		s, err := line.Prompt("> ")
+		if err == io.EOF {
+			fmt.Println()
+			break
+		} else if err != nil {
+			fmt.Printf("%s: %s\n", os.Args[0], err)
+			os.Exit(1)
+		}
+
+		s = strings.TrimSpace(s)
+		if strings.HasPrefix(s, "/") {
+			/*
+				err := slash(agnt, st, s)
+				if err == io.EOF {
+					fmt.Println()
+					break
+				} else if err != nil {
+					fmt.Printf("%s: %s\n", os.Args[0], err)
+				}
+			*/
+			continue
+		}
+
+		err = ag.Generate(ctx, s,
+			func(stp model.Step) error {
+				switch stp.Type {
+				case model.PromptStep:
+					panic("did not expect prompt step in model output")
+				case model.ModelResponseStep:
+					fmt.Println(stp.Content)
+				case model.ThinkingStep:
+					if agntCfg.ModelConfig.IncludeThoughts {
+						fmt.Printf("Thinking: [%s]\n", stp.Content)
+					}
+				case model.ToolCallStep:
+					if opts.Verbose {
+						fmt.Printf("Tool Call: %s(%s)\n", stp.Name, string(stp.Input))
+					}
+				case model.ToolOutputStep:
+					if opts.Verbose {
+						fmt.Printf("Tool Output: %s: [%s]\n", stp.Name,
+							util.Lines(stp.Content, 16, 160))
+					}
+				}
+				return nil
+			}, opts)
+
+		if err == io.EOF {
+			break
+		} else if err != nil {
+			fmt.Printf("%s: %s\n", os.Args[0], err)
+			os.Exit(1)
+		}
+	}
+
+	/*
+	   clnt, err := model.NewClient(agntCfg.ClientConfig)
+
+	   	if err != nil {
+	   		fmt.Printf("%s: %s\n", os.Args[0], err)
+	   		os.Exit(1)
+	   	}
+
+	   mdl, err := clnt.NewModel(agntCfg.ModelConfig)
+
+	   	if err != nil {
+	   		fmt.Printf("%s: %s\n", os.Args[0], err)
+
+	   		fmt.Print("available models: ")
+	   		var comma bool
+	   		for _, id := range sortModels(clnt.ListModels(), "id") {
+	   			if comma {
+	   				fmt.Print(", ")
+	   			}
+	   			fmt.Print(id)
+	   			comma = true
+	   		}
+	   		fmt.Println()
+
+	   		os.Exit(1)
+	   	}
+
+	   	if verbose {
+	   		fmt.Println(agntCfg.ClientConfig.Provider, agntCfg.ModelConfig.Model)
+	   	}
+
+	   	agnt := agent.Agent{
+	   		AgentConfig: agntCfg,
+	   		Client:      clnt,
+	   		Model:       mdl,
+	   		Tools: map[string]tool.Tool{
+	   			tool.Bash.Name: tool.Bash,
+	   		},
+	   	}
+
+	   err = interact(&agnt, opts)
+
+	   	if err != nil {
+	   		fmt.Printf("%s: %s\n", os.Args[0], err)
+	   	}
+	*/
 }
