@@ -5,6 +5,10 @@ To Do:
 - make bash tool the same as the one in freehand
 - if no provider is specified, pick one
 - if no model is specified, pick one; maybe also if an unavailable one is specified
+- gait
+-- init skills: ~/.gait/skills; .agents/skills; .gait/skills (git root) and cwd
+-- initial context
+- can SetTools be moved into NewModel or added as an argument to NewModel?
 
 - Slash commands
 -- /export: export the current conversation to a file or clipboard
@@ -62,112 +66,15 @@ var (
 	trace   bool
 )
 
-/*
-func interact(agnt *agent.Agent, opts *model.Options) error {
+func interact(ag *agent.Agent, mdlCfg config.ModelConfig) error {
 	line := liner.NewLiner()
 	defer line.Close()
 
-	err := agnt.Model.SetTools(agnt.Tools)
-	if err != nil {
-		return err
-	}
-
-	st := agnt.Client.NewState()
-	// XXX: agnt.SystemPrompt(st)
-
-	ctx := context.Background()
-	for {
-		s, err := line.Prompt("> ")
-		if err == io.EOF {
-			fmt.Println()
-			break
-		} else if err != nil {
-			return err
-		}
-
-		s = strings.TrimSpace(s)
-		if strings.HasPrefix(s, "/") {
-			err := slash(agnt, st, s)
-			if err == io.EOF {
-				fmt.Println()
-				break
-			} else if err != nil {
-				fmt.Printf("%s: %s\n", os.Args[0], err)
-			}
-
-			continue
-		}
-
-		st.Prompt(s)
-		n := st.Len()
-
-		err = agnt.Model.Generate(ctx, st, opts)
-		if err != nil {
-			return err
-		}
-
-		for n < st.Len() {
-			step := st.Step(n)
-			n += 1
-
-			switch step.Type {
-			case model.PromptStep:
-				panic("did not expect prompt step in model output")
-			case model.ModelResponseStep:
-				fmt.Println(step.Content)
-			case model.ThinkingStep:
-				if agnt.AgentConfig.ModelConfig.IncludeThoughts {
-					fmt.Printf("Thinking: [%s]\n", step.Content)
-				}
-			case model.ToolCallStep:
-				if opts.Verbose {
-					fmt.Printf("Tool Call: %s(%s)\n", step.Name, string(step.Input))
-				}
-			case model.ToolOutputStep:
-				if opts.Verbose {
-					fmt.Printf("Tool Output: %s: [%s]\n", step.Name,
-						util.Lines(step.Content, 16, 160))
-				}
-			}
-		}
-	}
-
-	return nil
-}
-*/
-
-func main() {
-	fs := flag.NewFlagSet("gait", flag.ExitOnError)
-
-	fs.BoolVar(&verbose, "verbose", false, "verbose output")
-	fs.BoolVar(&verbose, "v", false, "verbose output")
-	fs.BoolVar(&trace, "trace", false, "trace model interaction")
-	fs.BoolVar(&trace, "t", false, "trace model interaction")
-
-	agntCfg, cfg, err := config.ParseFlags(fs, os.Args[1:])
-	if err != nil {
-		fmt.Printf("%s: %s\n", os.Args[0], err)
-		os.Exit(1)
-	}
-	_ = cfg // XXX
-
-	opts := &model.Options{
+	opts := model.Options{
 		Verbose: verbose,
 		Trace:   trace,
 	}
 
-	ag, err := agent.NewAgent(agntCfg.ClientConfig, agntCfg.ModelConfig,
-		map[string]tool.Tool{
-			tool.Bash.Name: tool.Bash,
-		})
-	if err != nil {
-		fmt.Printf("%s: %s\n", os.Args[0], err)
-		os.Exit(1)
-	}
-
-	line := liner.NewLiner()
-	defer line.Close()
-
 	ctx := context.Background()
 	for {
 		s, err := line.Prompt("> ")
@@ -175,8 +82,7 @@ func main() {
 			fmt.Println()
 			break
 		} else if err != nil {
-			fmt.Printf("%s: %s\n", os.Args[0], err)
-			os.Exit(1)
+			return err
 		}
 
 		s = strings.TrimSpace(s)
@@ -201,7 +107,7 @@ func main() {
 				case model.ModelResponseStep:
 					fmt.Println(stp.Content)
 				case model.ThinkingStep:
-					if agntCfg.ModelConfig.IncludeThoughts {
+					if mdlCfg.IncludeThoughts {
 						fmt.Printf("Thinking: [%s]\n", stp.Content)
 					}
 				case model.ToolCallStep:
@@ -215,60 +121,43 @@ func main() {
 					}
 				}
 				return nil
-			}, opts)
+			}, &opts)
 
-		if err == io.EOF {
-			break
-		} else if err != nil {
-			fmt.Printf("%s: %s\n", os.Args[0], err)
-			os.Exit(1)
+		if err != nil {
+			return err
 		}
 	}
 
-	/*
-	   clnt, err := model.NewClient(agntCfg.ClientConfig)
+	return nil
+}
 
-	   	if err != nil {
-	   		fmt.Printf("%s: %s\n", os.Args[0], err)
-	   		os.Exit(1)
-	   	}
+func main() {
+	fs := flag.NewFlagSet("gait", flag.ExitOnError)
 
-	   mdl, err := clnt.NewModel(agntCfg.ModelConfig)
+	fs.BoolVar(&verbose, "verbose", false, "verbose output")
+	fs.BoolVar(&verbose, "v", false, "verbose output")
+	fs.BoolVar(&trace, "trace", false, "trace model interaction")
+	fs.BoolVar(&trace, "t", false, "trace model interaction")
 
-	   	if err != nil {
-	   		fmt.Printf("%s: %s\n", os.Args[0], err)
+	agntCfg, cfg, err := config.ParseFlags(fs, os.Args[1:])
+	if err != nil {
+		fmt.Printf("%s: %s\n", os.Args[0], err)
+		os.Exit(1)
+	}
+	_ = cfg // XXX
 
-	   		fmt.Print("available models: ")
-	   		var comma bool
-	   		for _, id := range sortModels(clnt.ListModels(), "id") {
-	   			if comma {
-	   				fmt.Print(", ")
-	   			}
-	   			fmt.Print(id)
-	   			comma = true
-	   		}
-	   		fmt.Println()
+	ag, err := agent.NewAgent(agntCfg.ClientConfig, agntCfg.ModelConfig,
+		map[string]tool.Tool{
+			tool.Bash.Name: tool.Bash,
+		})
+	if err != nil {
+		fmt.Printf("%s: %s\n", os.Args[0], err)
+		os.Exit(1)
+	}
 
-	   		os.Exit(1)
-	   	}
-
-	   	if verbose {
-	   		fmt.Println(agntCfg.ClientConfig.Provider, agntCfg.ModelConfig.Model)
-	   	}
-
-	   	agnt := agent.Agent{
-	   		AgentConfig: agntCfg,
-	   		Client:      clnt,
-	   		Model:       mdl,
-	   		Tools: map[string]tool.Tool{
-	   			tool.Bash.Name: tool.Bash,
-	   		},
-	   	}
-
-	   err = interact(&agnt, opts)
-
-	   	if err != nil {
-	   		fmt.Printf("%s: %s\n", os.Args[0], err)
-	   	}
-	*/
+	err = interact(ag, agntCfg.ModelConfig)
+	if err != nil {
+		fmt.Printf("%s: %s\n", os.Args[0], err)
+		os.Exit(1)
+	}
 }

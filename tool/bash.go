@@ -51,7 +51,7 @@ func bash(ctx context.Context, buf []byte) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	c := exec.CommandContext(ctx, "bash", "-lc", args.Command)
+	c := exec.CommandContext(ctx, "bash", "-c", args.Command)
 	var out bytes.Buffer
 	c.Stdout = &out
 	c.Stderr = &out

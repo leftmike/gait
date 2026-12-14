@@ -33,8 +33,7 @@ func NewAgent(clntCfg *config.ClientConfig, mdlCfg config.ModelConfig,
 		return nil, err
 	}
 
-	// XXX: init skills: ~/.gait/skills; .agents/skills; .gait/skills (git root) and cwd
-	// XXX: system prompt and initial context
+	// XXX: system prompt
 
 	return &Agent{
 		clnt: clnt,
