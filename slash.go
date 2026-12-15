@@ -217,11 +217,7 @@ func slashModel(ag *agent.Agent, st model.State, args []string) error {
 
 		mdlCfg := ag.AgentConfig.ModelConfig
 		mdlCfg.Model = args[0]
-		mdl, err := ag.Client.NewModel(mdlCfg)
-		if err != nil {
-			return err
-		}
-		err = mdl.SetTools(ag.Tools)
+		mdl, err := ag.Client.NewModel(mdlCfg, ag.Tools)
 		if err != nil {
 			return err
 		}
@@ -249,11 +245,7 @@ func slashEffort(ag *agent.Agent, st model.State, args []string) error {
 
 		mdlCfg := ag.AgentConfig.ModelConfig
 		mdlCfg.Effort = args[0]
-		mdl, err := ag.Client.NewModel(mdlCfg)
-		if err != nil {
-			return err
-		}
-		err = mdl.SetTools(ag.Tools)
+		mdl, err := ag.Client.NewModel(mdlCfg, ag.Tools)
 		if err != nil {
 			return err
 		}

@@ -82,7 +82,9 @@ func (clnt *ollamaClient) ListModels() map[string]ModelMetadata {
 	return clnt.models
 }
 
-func (clnt *ollamaClient) NewModel(mdlCfg config.ModelConfig) (Model, error) {
+func (clnt *ollamaClient) NewModel(mdlCfg config.ModelConfig,
+	tools map[string]tool.Tool) (Model, error) {
+
 	mmd, ok := clnt.models[mdlCfg.Model]
 	if !ok {
 		return nil, fmt.Errorf("unknown model: %s", mdlCfg.Model)
@@ -105,12 +107,19 @@ func (clnt *ollamaClient) NewModel(mdlCfg config.ModelConfig) (Model, error) {
 		numPredict = mdlCfg.MaxTokens
 	}
 
+	toolDefs, err := toOllamaTools(tools)
+	if err != nil {
+		return nil, err
+	}
+
 	return &ollamaModel{
 		clnt:         clnt,
 		model:        mdlCfg.Model,
 		think:        think,
 		numPredict:   numPredict,
 		contextLimit: mmd.ContextLimit,
+		tools:        tools,
+		toolDefs:     toolDefs,
 	}, nil
 }
 
@@ -314,18 +323,6 @@ func toOllamaTools(tools map[string]tool.Tool) (ollama.Tools, error) {
 		})
 	}
 	return toolDefs, nil
-}
-
-func (mdl *ollamaModel) SetTools(tools map[string]tool.Tool) error {
-	toolDefs, err := toOllamaTools(tools)
-	if err != nil {
-		return err
-	}
-
-	mdl.tools = tools
-	mdl.toolDefs = toolDefs
-
-	return nil
 }
 
 func (mdl *ollamaModel) ContextLimit() int {

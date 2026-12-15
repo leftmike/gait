@@ -64,7 +64,9 @@ func (clnt *huggingFaceClient) ListModels() map[string]ModelMetadata {
 	return clnt.models
 }
 
-func (clnt *huggingFaceClient) NewModel(mdlCfg config.ModelConfig) (Model, error) {
+func (clnt *huggingFaceClient) NewModel(mdlCfg config.ModelConfig,
+	tools map[string]tool.Tool) (Model, error) {
+
 	mmd, ok := clnt.models[strings.SplitN(mdlCfg.Model, ":", 2)[0]]
 	if !ok {
 		return nil, fmt.Errorf("unknown model: %s", mdlCfg.Model)
@@ -108,6 +110,8 @@ func (clnt *huggingFaceClient) NewModel(mdlCfg config.ModelConfig) (Model, error
 		contextLimit: mmd.ContextLimit,
 		inputCost:    mmd.InputCost,
 		outputCost:   mmd.OutputCost,
+		tools:        tools,
+		toolParams:   toOpenAICompatTools(tools),
 	}, nil
 }
 
@@ -217,12 +221,6 @@ func (mdl *huggingFaceModel) Generate(ctx context.Context, ast State, opts *Opti
 		}
 	}
 
-	return nil
-}
-
-func (mdl *huggingFaceModel) SetTools(tools map[string]tool.Tool) error {
-	mdl.tools = tools
-	mdl.toolParams = toOpenAICompatTools(tools)
 	return nil
 }
 

@@ -16,7 +16,7 @@ type Client interface {
 	Provider() string
 	ProviderName() string
 	ListModels() map[string]ModelMetadata
-	NewModel(mdlCfg config.ModelConfig) (Model, error)
+	NewModel(mdlCfg config.ModelConfig, tools map[string]tool.Tool) (Model, error)
 	NewState() State
 }
 
@@ -32,7 +32,6 @@ type ModelMetadata struct {
 
 type Model interface {
 	Generate(ctx context.Context, st State, opts *Options) error
-	SetTools(tools map[string]tool.Tool) error
 	ContextLimit() int
 }
 

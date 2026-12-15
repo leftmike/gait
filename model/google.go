@@ -101,7 +101,9 @@ func (clnt *googleClient) ListModels() map[string]ModelMetadata {
 	return clnt.models
 }
 
-func (clnt *googleClient) NewModel(mdlCfg config.ModelConfig) (Model, error) {
+func (clnt *googleClient) NewModel(mdlCfg config.ModelConfig,
+	tools map[string]tool.Tool) (Model, error) {
+
 	mmd, ok := clnt.models[mdlCfg.Model]
 	if !ok {
 		return nil, fmt.Errorf("unknown model: %s", mdlCfg.Model)
@@ -141,6 +143,8 @@ func (clnt *googleClient) NewModel(mdlCfg config.ModelConfig) (Model, error) {
 		contextLimit:    mmd.ContextLimit,
 		inputCost:       mmd.InputCost,
 		outputCost:      mmd.OutputCost,
+		tools:           tools,
+		funcDecls:       toGoogleFuncDecls(tools),
 	}, nil
 }
 
@@ -434,13 +438,6 @@ func toGoogleFuncDecls(tools map[string]tool.Tool) []*genai.FunctionDeclaration 
 	}
 
 	return decls
-}
-
-func (mdl *googleModel) SetTools(tools map[string]tool.Tool) error {
-	mdl.tools = tools
-	mdl.funcDecls = toGoogleFuncDecls(tools)
-	return nil
-
 }
 
 func (mdl *googleModel) ContextLimit() int {

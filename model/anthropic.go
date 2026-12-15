@@ -86,7 +86,9 @@ func (clnt *anthropicClient) ListModels() map[string]ModelMetadata {
 	return clnt.models
 }
 
-func (clnt *anthropicClient) NewModel(mdlCfg config.ModelConfig) (Model, error) {
+func (clnt *anthropicClient) NewModel(mdlCfg config.ModelConfig,
+	tools map[string]tool.Tool) (Model, error) {
+
 	mmd, ok := clnt.models[mdlCfg.Model]
 	if !ok {
 		return nil, fmt.Errorf("unknown model: %s", mdlCfg.Model)
@@ -131,6 +133,8 @@ func (clnt *anthropicClient) NewModel(mdlCfg config.ModelConfig) (Model, error) 
 		contextLimit: mmd.ContextLimit,
 		inputCost:    mmd.InputCost,
 		outputCost:   mmd.OutputCost,
+		tools:        tools,
+		toolParams:   toAnthropicTools(tools),
 	}, nil
 }
 
@@ -381,12 +385,6 @@ func toAnthropicTools(tools map[string]tool.Tool) []anthropic.ToolUnionParam {
 		})
 	}
 	return toolParams
-}
-
-func (mdl *anthropicModel) SetTools(tools map[string]tool.Tool) error {
-	mdl.tools = tools
-	mdl.toolParams = toAnthropicTools(tools)
-	return nil
 }
 
 func (mdl *anthropicModel) ContextLimit() int {

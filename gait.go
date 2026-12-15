@@ -8,7 +8,6 @@ To Do:
 - gait
 -- init skills: ~/.gait/skills; .agents/skills; .gait/skills (git root) and cwd
 -- initial context
-- can SetTools be moved into NewModel or added as an argument to NewModel?
 
 - Slash commands
 -- /export: export the current conversation to a file or clipboard

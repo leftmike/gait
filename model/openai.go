@@ -85,7 +85,9 @@ func (clnt *openAIClient) ListModels() map[string]ModelMetadata {
 	return clnt.models
 }
 
-func (clnt *openAIClient) NewModel(mdlCfg config.ModelConfig) (Model, error) {
+func (clnt *openAIClient) NewModel(mdlCfg config.ModelConfig,
+	tools map[string]tool.Tool) (Model, error) {
+
 	mmd, ok := clnt.models[mdlCfg.Model]
 	if !ok {
 		return nil, fmt.Errorf("unknown model: %s", mdlCfg.Model)
@@ -130,6 +132,8 @@ func (clnt *openAIClient) NewModel(mdlCfg config.ModelConfig) (Model, error) {
 		contextLimit:    mmd.ContextLimit,
 		inputCost:       mmd.InputCost,
 		outputCost:      mmd.OutputCost,
+		tools:           tools,
+		toolParams:      toOpenAITools(tools),
 	}, nil
 }
 
@@ -325,12 +329,6 @@ func toOpenAITools(tools map[string]tool.Tool) []responses.ToolUnionParam {
 	}
 
 	return toolParams
-}
-
-func (mdl *openAIModel) SetTools(tools map[string]tool.Tool) error {
-	mdl.tools = tools
-	mdl.toolParams = toOpenAITools(tools)
-	return nil
 }
 
 func (mdl *openAIModel) ContextLimit() int {

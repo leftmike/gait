@@ -73,7 +73,9 @@ func (clnt *chatAPIClient) ListModels() map[string]ModelMetadata {
 	return map[string]ModelMetadata{} // XXX
 }
 
-func (clnt *chatAPIClient) NewModel(mdlCfg config.ModelConfig) (Model, error) {
+func (clnt *chatAPIClient) NewModel(mdlCfg config.ModelConfig,
+	tools map[string]tool.Tool) (Model, error) {
+
 	// XXX: mdlCfg.IncludeThoughts
 	// XXX: mdlCfg.MaxTokens
 
@@ -82,8 +84,10 @@ func (clnt *chatAPIClient) NewModel(mdlCfg config.ModelConfig) (Model, error) {
 	}
 
 	return &chatAPIModel{
-		clnt:  clnt,
-		model: mdlCfg.Model,
+		clnt:       clnt,
+		model:      mdlCfg.Model,
+		tools:      tools,
+		toolParams: toOpenAICompatTools(tools),
 	}, nil
 }
 
@@ -200,12 +204,6 @@ func toOpenAICompatTools(tools map[string]tool.Tool) []openai.ChatCompletionTool
 	}
 
 	return toolParams
-}
-
-func (mdl *chatAPIModel) SetTools(tools map[string]tool.Tool) error {
-	mdl.tools = tools
-	mdl.toolParams = toOpenAICompatTools(tools)
-	return nil
 }
 
 func (mdl *chatAPIModel) ContextLimit() int {

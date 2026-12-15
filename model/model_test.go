@@ -48,7 +48,7 @@ func testModels(t *testing.T, test testModelFunc, mdlCfg config.ModelConfig) {
 		{provider: "llamacpp", local: true},
 		{provider: "ollama", model: "llama3.2:3b", local: true},
 		{provider: "openai", model: "gpt-5.4-nano", thoughts: true},
-		{provider: "openrouter", model: "nvidia/nemotron-3-nano-30b-a3b", short: true,
+		{provider: "openrouter", model: "nvidia/nemotron-3.5-lightning", short: true,
 			thoughts: true},
 	}
 
@@ -89,7 +89,7 @@ func testModels(t *testing.T, test testModelFunc, mdlCfg config.ModelConfig) {
 func testSimple(t *testing.T, clnt model.Client, provider, name string,
 	mdlCfg config.ModelConfig) {
 
-	mdl, err := clnt.NewModel(mdlCfg)
+	mdl, err := clnt.NewModel(mdlCfg, nil)
 	if err != nil {
 		t.Fatalf("NewModel(%s, %s) failed with %s", provider, name, err)
 	}
@@ -177,13 +177,9 @@ func testSimpleTool(t *testing.T, clnt model.Client, provider, name string,
 		},
 	}
 
-	mdl, err := clnt.NewModel(mdlCfg)
+	mdl, err := clnt.NewModel(mdlCfg, tools)
 	if err != nil {
 		t.Fatalf("NewModel(%s, %s) failed with %s", provider, name, err)
-	}
-	err = mdl.SetTools(tools)
-	if err != nil {
-		t.Fatalf("SetTools(%s, %s) failed with %s", provider, name, err)
 	}
 
 	st := clnt.NewState()
@@ -247,13 +243,9 @@ func testMultiTool(t *testing.T, clnt model.Client, provider, name string,
 		},
 	}
 
-	mdl, err := clnt.NewModel(mdlCfg)
+	mdl, err := clnt.NewModel(mdlCfg, tools)
 	if err != nil {
 		t.Fatalf("NewModel(%s, %s) failed with %s", provider, name, err)
-	}
-	err = mdl.SetTools(tools)
-	if err != nil {
-		t.Fatalf("SetTools(%s, %s) failed with %s", provider, name, err)
 	}
 
 	st := clnt.NewState()

@@ -27,13 +27,11 @@ func NewAgent(clntCfg *config.ClientConfig, mdlCfg config.ModelConfig, system st
 		return nil, err
 	}
 
-	mdl, err := clnt.NewModel(mdlCfg)
+	mdl, err := clnt.NewModel(mdlCfg, tools)
 	if err != nil {
-		return nil, err
-	}
-
-	err = mdl.SetTools(tools)
-	if err != nil {
+		for key, val := range clnt.ListModels() {
+			fmt.Printf("%s: %v\n", key, val)
+		}
 		return nil, err
 	}
 

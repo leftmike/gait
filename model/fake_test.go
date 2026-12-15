@@ -130,14 +130,9 @@ func (ft *fakeTool) tools() map[string]tool.Tool {
 func newFakeModel(t *testing.T, clnt Client, mdlCfg config.ModelConfig, ft *fakeTool) Model {
 	t.Helper()
 
-	mdl, err := clnt.NewModel(mdlCfg)
+	mdl, err := clnt.NewModel(mdlCfg, ft.tools())
 	if err != nil {
 		t.Fatalf("NewModel() failed with %s", err)
-	}
-
-	err = mdl.SetTools(ft.tools())
-	if err != nil {
-		t.Fatalf("SetTools() failed with %s", err)
 	}
 	return mdl
 }
@@ -306,11 +301,11 @@ func TestLlamaCppNewModel(t *testing.T) {
 	t.Parallel()
 
 	clnt := newFakeLlamaCpp(t, newFakeServer(t, http.StatusOK))
-	_, err := clnt.NewModel(config.ModelConfig{Model: "m", Effort: "high"})
+	_, err := clnt.NewModel(config.ModelConfig{Model: "m", Effort: "high"}, nil)
 	if err == nil {
 		t.Error("NewModel(effort: high) did not fail")
 	}
-	_, err = clnt.NewModel(config.ModelConfig{Model: "m", Effort: "default"})
+	_, err = clnt.NewModel(config.ModelConfig{Model: "m", Effort: "default"}, nil)
 	if err != nil {
 		t.Errorf("NewModel(effort: default) failed with %s", err)
 	}
@@ -461,7 +456,7 @@ func TestOllamaNewModel(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		_, err := clnt.NewModel(c.mdlCfg)
+		_, err := clnt.NewModel(c.mdlCfg, nil)
 		if c.fail && err == nil {
 			t.Errorf("NewModel(%+v) did not fail", c.mdlCfg)
 		} else if !c.fail && err != nil {

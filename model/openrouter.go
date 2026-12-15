@@ -88,7 +88,9 @@ func (clnt *openRouterClient) ListModels() map[string]ModelMetadata {
 	return clnt.models
 }
 
-func (clnt *openRouterClient) NewModel(mdlCfg config.ModelConfig) (Model, error) {
+func (clnt *openRouterClient) NewModel(mdlCfg config.ModelConfig,
+	tools map[string]tool.Tool) (Model, error) {
+
 	mmd, ok := clnt.models[mdlCfg.Model]
 	if !ok {
 		return nil, fmt.Errorf("unknown model: %s", mdlCfg.Model)
@@ -135,6 +137,8 @@ func (clnt *openRouterClient) NewModel(mdlCfg config.ModelConfig) (Model, error)
 		contextLimit:    mmd.ContextLimit,
 		inputCost:       mmd.InputCost,
 		outputCost:      mmd.OutputCost,
+		tools:           tools,
+		toolParams:      toOpenRouterTools(tools),
 	}, nil
 }
 
@@ -308,12 +312,6 @@ func toOpenRouterTools(tools map[string]tool.Tool) []components.ChatFunctionTool
 	}
 
 	return toolParams
-}
-
-func (mdl *openRouterModel) SetTools(tools map[string]tool.Tool) error {
-	mdl.tools = tools
-	mdl.toolParams = toOpenRouterTools(tools)
-	return nil
 }
 
 func (mdl *openRouterModel) ContextLimit() int {
