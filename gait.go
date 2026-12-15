@@ -5,6 +5,8 @@ To Do:
 - make bash tool the same as the one in freehand
 - if no provider is specified, pick one
 - if no model is specified, pick one; maybe also if an unavailable one is specified
+- add -system switch to specify template for system prompt
+
 - gait
 -- init skills: ~/.gait/skills; .agents/skills; .gait/skills (git root) and cwd
 -- initial context

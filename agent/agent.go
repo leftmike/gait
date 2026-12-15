@@ -35,7 +35,7 @@ func NewAgent(clntCfg *config.ClientConfig, mdlCfg config.ModelConfig, system st
 		return nil, err
 	}
 
-	systemTmpl, err := template.New("system").Funcs(
+	tmpl, err := template.New("system").Funcs(
 		map[string]any{
 			"transcript_path": func() string { return "XXX" },
 			"image_part":      func() string { return "XXX" },
@@ -47,14 +47,14 @@ func NewAgent(clntCfg *config.ClientConfig, mdlCfg config.ModelConfig, system st
 	}
 
 	var buf strings.Builder
-	err = systemTmpl.Execute(&buf, nil)
+	err = tmpl.Execute(&buf, nil)
 	if err != nil {
 		return nil, err
 	}
 	st := clnt.NewState()
 	st.SystemPrompt(buf.String())
 
-	fmt.Printf("{%s}\n", buf.String())
+	fmt.Printf("{%s}\n", buf.String()) // XXX
 
 	return &Agent{
 		clnt: clnt,

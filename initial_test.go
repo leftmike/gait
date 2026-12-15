@@ -1,4 +1,4 @@
-package agent
+package main
 
 import (
 	"os"
@@ -164,8 +164,11 @@ func TestGitRootDir(t *testing.T) {
 	}
 }
 
-func TestEnvironmentPrompt(t *testing.T) {
-	tmp := t.TempDir()
+func TestMakeInitialContext(t *testing.T) {
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	repo := filepath.Join(tmp, "repo")
 	makeGitDir(t, filepath.Join(repo, ".git"))
@@ -175,9 +178,14 @@ func TestEnvironmentPrompt(t *testing.T) {
 	t.Setenv("SHELL", "/usr/bin/zsh")
 	date := time.Now().Format("2006-01-02")
 
-	s := environmentPrompt(sub)
-	if !strings.HasPrefix(s, "<environment>\n") || !strings.HasSuffix(s, "</environment>\n") {
-		t.Errorf("environmentPrompt: missing environment tags: %q", s)
+	t.Chdir(sub)
+	s, err := makeInitialContext(initialContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(s, "<context>\n<environment>\n") ||
+		!strings.HasSuffix(s, "</environment>\n</context>\n") {
+		t.Errorf("makeInitialContext: missing context or environment tags: %q", s)
 	}
 	for _, want := range []string{
 		"cwd: " + sub + "\n",
@@ -187,20 +195,27 @@ func TestEnvironmentPrompt(t *testing.T) {
 		"git repository: " + repo + "\n",
 	} {
 		if !strings.Contains(s, want) {
-			t.Errorf("environmentPrompt: %q not in %q", want, s)
+			t.Errorf("makeInitialContext: %q not in %q", want, s)
 		}
 	}
 
 	os.Unsetenv("SHELL")
-	s = environmentPrompt(sub)
+	s, err = makeInitialContext(initialContext)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(s, "shell: sh (commands run in bash -lc)\n") {
-		t.Errorf("environmentPrompt: default shell not in %q", s)
+		t.Errorf("makeInitialContext: default shell not in %q", s)
 	}
 
 	if gitRootDir(tmp) == "" {
-		s = environmentPrompt(tmp)
+		t.Chdir(tmp)
+		s, err = makeInitialContext(initialContext)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if strings.Contains(s, "git repository:") {
-			t.Errorf("environmentPrompt: unexpected git repository in %q", s)
+			t.Errorf("makeInitialContext: unexpected git repository in %q", s)
 		}
 	}
 }

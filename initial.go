@@ -1,0 +1,167 @@
+package main
+
+import (
+	"html/template"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+var (
+	initialContext = `<context>
+<environment>
+cwd: {{cwd}}
+os: {{os_name}} {{os_release}} ({{machine}})
+shell: {{shell}} (commands run in bash -lc)
+date: {{date}}
+{{- with git_repository}}
+git repository: {{.}}
+{{- end}}
+</environment>
+</context>
+`
+	/*
+		<context>
+		<environment>
+		cwd: {{.Env.Cwd}}
+		os: {{.Env.OS}}
+		shell: {{.Env.Shell}} (commands run in bash -lc)
+		date: {{.Env.Date}}
+		{{- with .Env.GitRoot}}
+		git repository: {{.}}
+		{{- end}}
+		</environment>
+		{{- range .Instructions}}
+		<{{.Tag}} path="{{.Path}}">
+		{{.Text}}
+		</{{.Tag}}>
+		{{- end}}
+		{{- with .Skills}}
+		<skills>
+		Instructions the person keeps for particular kinds of task, one file each. Read a file when your task matches its description.
+		{{- range .}}
+		- {{.Name}}: {{.Description}} ({{.Path}})
+		{{- end}}
+		</skills>
+		{{- end}}
+		{{- with .MCPServers}}
+		<mcp_servers>
+		MCP servers the person has set up, reached from bash: `{{$.Command}} tools <server>` lists a server's tools, `{{$.Command}} tools <server> <tool>` shows one with its input schema, and `{{$.Command}} call <server> <tool> '<JSON arguments>'` calls it.
+		{{- range .}}
+		- {{.}}
+		{{- end}}
+		</mcp_servers>
+		{{- end}}
+		</context>
+	*/
+)
+
+func makeInitialContext(ic string) (string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	cwd, err = filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return "", err
+	}
+
+	var uts unix.Utsname
+	unix.Uname(&uts)
+
+	shell := "sh"
+	s, ok := os.LookupEnv("SHELL")
+	if ok {
+		shell = filepath.Base(s)
+	}
+
+	tmpl, err := template.New("context").Funcs(
+		map[string]any{
+			"cwd":        func() string { return cwd },
+			"os_name":    func() string { return unix.ByteSliceToString(uts.Sysname[:]) },
+			"os_release": func() string { return unix.ByteSliceToString(uts.Release[:]) },
+			"machine":    func() string { return unix.ByteSliceToString(uts.Machine[:]) },
+			"shell":      func() string { return shell },
+			"date":       func() string { return time.Now().Format("2006-01-02") },
+			// XXX: make sure not called twice
+			"git_repository": func() string { return gitRootDir(cwd) },
+		}).Parse(ic)
+	if err != nil {
+		return "", err
+	}
+
+	var buf strings.Builder
+	err = tmpl.Execute(&buf, nil)
+	if err != nil {
+		return "", err
+	}
+
+	return buf.String(), nil
+}
+
+func gitRootDir(dir string) string {
+	for {
+		if isDotGit(filepath.Join(dir, ".git")) {
+			return dir
+		}
+
+		prnt := filepath.Dir(dir)
+		if prnt == dir {
+			return ""
+		}
+		dir = prnt
+	}
+}
+
+func isDotGit(dir string) bool {
+	fs, err := os.Stat(dir)
+	if err != nil {
+		return false
+	}
+	if fs.IsDir() {
+		return isGitDir(dir)
+	}
+
+	buf, err := os.ReadFile(dir)
+	if err != nil {
+		return false
+	}
+	gitDir, ok := strings.CutPrefix(strings.TrimSpace(string(buf)), "gitdir: ")
+	if !ok {
+		return false
+	}
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(filepath.Dir(dir), gitDir)
+	}
+	return isGitDir(gitDir)
+}
+
+func isGitDir(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, "HEAD"))
+	if err != nil {
+		return false
+	}
+
+	common := dir
+	buf, err := os.ReadFile(filepath.Join(dir, "commondir"))
+	if err == nil {
+		common = strings.TrimSpace(string(buf))
+		if !filepath.IsAbs(common) {
+			common = filepath.Join(dir, common)
+		}
+	}
+
+	_, err = os.Stat(filepath.Join(common, "objects"))
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(filepath.Join(common, "refs"))
+	if err != nil {
+		return false
+	}
+
+	return true
+}
