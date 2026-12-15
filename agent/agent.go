@@ -2,6 +2,10 @@ package agent
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"strings"
+	"text/template"
 
 	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/model"
@@ -15,8 +19,8 @@ type Agent struct {
 	skills []*Skill
 }
 
-func NewAgent(clntCfg *config.ClientConfig, mdlCfg config.ModelConfig,
-	tools map[string]tool.Tool) (*Agent, error) {
+func NewAgent(clntCfg *config.ClientConfig, mdlCfg config.ModelConfig, system string,
+	interactive bool, tools map[string]tool.Tool) (*Agent, error) {
 
 	clnt, err := model.NewClient(clntCfg)
 	if err != nil {
@@ -33,12 +37,31 @@ func NewAgent(clntCfg *config.ClientConfig, mdlCfg config.ModelConfig,
 		return nil, err
 	}
 
-	// XXX: system prompt
+	systemTmpl, err := template.New("system").Funcs(
+		map[string]any{
+			"transcript_path": func() string { return "XXX" },
+			"image_part":      func() string { return "XXX" },
+			"interactive":     func() bool { return interactive },
+		}).Parse(system)
+	if err != nil {
+		fmt.Printf("%s: %s\n", os.Args[0], err)
+		os.Exit(1)
+	}
+
+	var buf strings.Builder
+	err = systemTmpl.Execute(&buf, nil)
+	if err != nil {
+		return nil, err
+	}
+	st := clnt.NewState()
+	st.SystemPrompt(buf.String())
+
+	fmt.Printf("{%s}\n", buf.String())
 
 	return &Agent{
 		clnt: clnt,
 		mdl:  mdl,
-		st:   clnt.NewState(),
+		st:   st,
 	}, nil
 }
 
