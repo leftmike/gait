@@ -13,10 +13,9 @@ import (
 )
 
 type Agent struct {
-	clnt   model.Client
-	mdl    model.Model
-	st     model.State
-	skills []*Skill
+	clnt model.Client
+	mdl  model.Model
+	st   model.State
 }
 
 func NewAgent(clntCfg *config.ClientConfig, mdlCfg config.ModelConfig, system string,
@@ -88,24 +87,10 @@ func (ag *Agent) Generate(ctx context.Context, prompt string, stpfn func(stp mod
 	return nil
 }
 
-func (ag *Agent) Skills() []*Skill {
-	return ag.skills
-}
-
 // XXX: is this really needed?
 func (ag *Agent) Client() model.Client {
 	return ag.clnt
 }
-
-/*
-func (ag *Agent) initSkills() {
-	for _, dir := range ag.SkillDirs {
-		var err error
-		ag.skills, err = readSkills(dir, ag.skills)
-		_ = err // XXX: log the error
-	}
-}
-*/
 
 /*
 <context>

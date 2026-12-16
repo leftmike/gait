@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 
 	"github.com/hashicorp/hcl/v2/hclsimple"
+	"github.com/leftmike/gait/util"
 )
 
 type ModelConfig struct {
@@ -60,20 +60,9 @@ func configFilenames() []string {
 	return []string{"./gait.hcl", "~/.gait/gait.hcl", "~/.gait.hcl"}
 }
 
-func expandHome(name string) string {
-	if name != "~" && !strings.HasPrefix(name, "~/") {
-		return name
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return name
-	}
-	return filepath.Join(home, name[1:])
-}
-
 func ReadConfig(filenames []string) (*Config, error) {
 	for _, name := range filenames {
-		name = expandHome(name)
+		name = util.ExpandHome(name)
 		buf, err := os.ReadFile(name)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue

@@ -17,24 +17,6 @@ func writeConfig(t *testing.T, src string) string {
 	return name
 }
 
-func TestExpandHome(t *testing.T) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skip(err)
-	}
-	cases := map[string]string{
-		"~":               home,
-		"~/.gait.hcl":     filepath.Join(home, ".gait.hcl"),
-		"./gait.hcl":      "./gait.hcl",
-		"~other/gait.hcl": "~other/gait.hcl",
-	}
-	for in, want := range cases {
-		if got := expandHome(in); got != want {
-			t.Errorf("expandHome(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestReadConfig(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing.hcl")
 	good := writeConfig(t, `

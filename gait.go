@@ -6,6 +6,9 @@ To Do:
 - if no provider is specified, pick one
 - if no model is specified, pick one; maybe also if an unavailable one is specified
 - add -system switch to specify template for system prompt
+- fix slash commands
+- transcript.jsonl
+- finish skills in initial context and test them
 
 - gait
 -- init skills: ~/.gait/skills; .agents/skills; .gait/skills (git root) and cwd
@@ -82,7 +85,7 @@ This is an interactive session with a person. A reply without a tool call ends y
 {{- end}}`
 )
 
-func interact(ag *agent.Agent, mdlCfg config.ModelConfig) error {
+func interact(ag *agent.Agent, mdlCfg config.ModelConfig, ic string) error {
 	line := liner.NewLiner()
 	defer line.Close()
 
@@ -171,7 +174,16 @@ func main() {
 		os.Exit(1)
 	}
 
-	err = interact(ag, agntCfg.ModelConfig)
+	ic, skills, err := initialize(initialContext)
+	if err != nil {
+		fmt.Printf("%s: %s\n", os.Args[0], err)
+		os.Exit(1)
+	}
+	_ = skills // XXX: pass to interact
+
+	fmt.Printf("{%s}\n", ic)
+
+	err = interact(ag, agntCfg.ModelConfig, ic)
 	if err != nil {
 		fmt.Printf("%s: %s\n", os.Args[0], err)
 		os.Exit(1)

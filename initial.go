@@ -1,12 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"html/template"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/leftmike/gait/util"
 	"golang.org/x/sys/unix"
 )
 
@@ -25,15 +27,6 @@ git repository: {{.}}
 `
 	/*
 		<context>
-		<environment>
-		cwd: {{.Env.Cwd}}
-		os: {{.Env.OS}}
-		shell: {{.Env.Shell}} (commands run in bash -lc)
-		date: {{.Env.Date}}
-		{{- with .Env.GitRoot}}
-		git repository: {{.}}
-		{{- end}}
-		</environment>
 		{{- range .Instructions}}
 		<{{.Tag}} path="{{.Path}}">
 		{{.Text}}
@@ -59,14 +52,14 @@ git repository: {{.}}
 	*/
 )
 
-func makeInitialContext(ic string) (string, error) {
+func initialize(ic string) (string, []*Skill, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	cwd, err = filepath.EvalSymlinks(cwd)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 
 	var uts unix.Utsname
@@ -78,28 +71,50 @@ func makeInitialContext(ic string) (string, error) {
 		shell = filepath.Base(s)
 	}
 
+	gitDir := gitRootDir(cwd)
+
+	skillDirs := []string{util.ExpandHome("~/.gait/skills")}
+	if gitDir != "" {
+		skillDirs = append(skillDirs, filepath.Join(gitDir, ".agents/skills"))
+		skillDirs = append(skillDirs, filepath.Join(gitDir, ".gait/skills"))
+	}
+	if cwd != gitDir {
+		skillDirs = append(skillDirs, filepath.Join(cwd, ".agents/skills"))
+		skillDirs = append(skillDirs, filepath.Join(cwd, ".gait/skills"))
+	}
+
+	var skills []*Skill
+	for _, dir := range skillDirs {
+		dir = util.ExpandHome(dir)
+		var err error
+		skills, err = readSkills(dir, skills)
+		if err != nil && verbose {
+			fmt.Printf("%s: %s\n", os.Args[0], err)
+		}
+	}
+
 	tmpl, err := template.New("context").Funcs(
 		map[string]any{
-			"cwd":        func() string { return cwd },
-			"os_name":    func() string { return unix.ByteSliceToString(uts.Sysname[:]) },
-			"os_release": func() string { return unix.ByteSliceToString(uts.Release[:]) },
-			"machine":    func() string { return unix.ByteSliceToString(uts.Machine[:]) },
-			"shell":      func() string { return shell },
-			"date":       func() string { return time.Now().Format("2006-01-02") },
-			// XXX: make sure not called twice
-			"git_repository": func() string { return gitRootDir(cwd) },
+			"cwd":            func() string { return cwd },
+			"os_name":        func() string { return unix.ByteSliceToString(uts.Sysname[:]) },
+			"os_release":     func() string { return unix.ByteSliceToString(uts.Release[:]) },
+			"machine":        func() string { return unix.ByteSliceToString(uts.Machine[:]) },
+			"shell":          func() string { return shell },
+			"date":           func() string { return time.Now().Format("2006-01-02") },
+			"git_repository": func() string { return gitDir },
+			"skills":         func() []*Skill { return skills },
 		}).Parse(ic)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 
 	var buf strings.Builder
 	err = tmpl.Execute(&buf, nil)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 
-	return buf.String(), nil
+	return buf.String(), skills, nil
 }
 
 func gitRootDir(dir string) string {
