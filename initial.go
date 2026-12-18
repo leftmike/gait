@@ -95,14 +95,22 @@ func initialize(ic string) (string, []*Skill, error) {
 
 	tmpl, err := template.New("context").Funcs(
 		map[string]any{
-			"cwd":               func() string { return cwd },
-			"os_name":           func() string { return unix.ByteSliceToString(uts.Sysname[:]) },
-			"os_release":        func() string { return unix.ByteSliceToString(uts.Release[:]) },
-			"machine":           func() string { return unix.ByteSliceToString(uts.Machine[:]) },
-			"shell":             func() string { return shell },
-			"date":              func() string { return time.Now().Format("2006-01-02") },
-			"git_repository":    func() string { return gitDir },
-			"skills":            func() []*Skill { return skills },
+			"cwd":            func() string { return cwd },
+			"os_name":        func() string { return unix.ByteSliceToString(uts.Sysname[:]) },
+			"os_release":     func() string { return unix.ByteSliceToString(uts.Release[:]) },
+			"machine":        func() string { return unix.ByteSliceToString(uts.Machine[:]) },
+			"shell":          func() string { return shell },
+			"date":           func() string { return time.Now().Format("2006-01-02") },
+			"git_repository": func() string { return gitDir },
+			"skills": func() []*Skill {
+				var ret []*Skill
+				for _, sk := range skills {
+					if !sk.noModel {
+						ret = append(ret, sk)
+					}
+				}
+				return ret
+			},
 			"skill_name":        func(sk *Skill) string { return sk.name },
 			"skill_description": func(sk *Skill) string { return sk.description },
 			"skill_path":        func(sk *Skill) string { return sk.dir },
