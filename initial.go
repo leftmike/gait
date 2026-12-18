@@ -2,10 +2,10 @@ package main
 
 import (
 	"fmt"
-	"html/template"
 	"os"
 	"path/filepath"
 	"strings"
+	"text/template"
 	"time"
 
 	"github.com/leftmike/gait/util"
@@ -24,21 +24,21 @@ git repository: {{.}}
 {{- end}}
 </environment>
 </context>
-`
+XXX instructions go here
+{{- with skills}}
+<skills>
+Instructions the person keeps for particular kinds of task, one file each. Read a file when your task matches its description.
+{{- range .}}
+- {{skill_name .}}: {{skill_description .}} ({{skill_path .}})
+{{- end}}
+</skills>
+{{- end}}`
 	/*
 		<context>
 		{{- range .Instructions}}
 		<{{.Tag}} path="{{.Path}}">
 		{{.Text}}
 		</{{.Tag}}>
-		{{- end}}
-		{{- with .Skills}}
-		<skills>
-		Instructions the person keeps for particular kinds of task, one file each. Read a file when your task matches its description.
-		{{- range .}}
-		- {{.Name}}: {{.Description}} ({{.Path}})
-		{{- end}}
-		</skills>
 		{{- end}}
 		{{- with .MCPServers}}
 		<mcp_servers>
@@ -95,14 +95,17 @@ func initialize(ic string) (string, []*Skill, error) {
 
 	tmpl, err := template.New("context").Funcs(
 		map[string]any{
-			"cwd":            func() string { return cwd },
-			"os_name":        func() string { return unix.ByteSliceToString(uts.Sysname[:]) },
-			"os_release":     func() string { return unix.ByteSliceToString(uts.Release[:]) },
-			"machine":        func() string { return unix.ByteSliceToString(uts.Machine[:]) },
-			"shell":          func() string { return shell },
-			"date":           func() string { return time.Now().Format("2006-01-02") },
-			"git_repository": func() string { return gitDir },
-			"skills":         func() []*Skill { return skills },
+			"cwd":               func() string { return cwd },
+			"os_name":           func() string { return unix.ByteSliceToString(uts.Sysname[:]) },
+			"os_release":        func() string { return unix.ByteSliceToString(uts.Release[:]) },
+			"machine":           func() string { return unix.ByteSliceToString(uts.Machine[:]) },
+			"shell":             func() string { return shell },
+			"date":              func() string { return time.Now().Format("2006-01-02") },
+			"git_repository":    func() string { return gitDir },
+			"skills":            func() []*Skill { return skills },
+			"skill_name":        func(sk *Skill) string { return sk.name },
+			"skill_description": func(sk *Skill) string { return sk.description },
+			"skill_path":        func(sk *Skill) string { return sk.dir },
 		}).Parse(ic)
 	if err != nil {
 		return "", nil, err

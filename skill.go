@@ -20,7 +20,7 @@ type frontmatter struct {
 	NoModel     bool   `yaml:"disable-model-invocation"`
 }
 
-type Skill struct {
+type Skill struct { // XXX: skill?
 	name        string
 	description string
 	noModel     bool
@@ -104,7 +104,7 @@ func readSkills(dir string, skills []*Skill) ([]*Skill, error) {
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, err
+		return skills, nil
 	}
 
 	var errs []error

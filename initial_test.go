@@ -184,7 +184,7 @@ func TestMakeInitialContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(s, "<context>\n<environment>\n") ||
-		!strings.HasSuffix(s, "</environment>\n</context>\n") {
+		!strings.Contains(s, "\n</environment>\n</context>\n") {
 		t.Errorf("initialize: missing context or environment tags: %q", s)
 	}
 	for _, want := range []string{

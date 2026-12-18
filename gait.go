@@ -6,6 +6,7 @@ To Do:
 - if no provider is specified, pick one
 - if no model is specified, pick one; maybe also if an unavailable one is specified
 - add -system switch to specify template for system prompt
+- add -context switch to specify template for initial context
 - fix slash commands
 - transcript.jsonl
 - finish skills in initial context and test them
@@ -85,7 +86,11 @@ This is an interactive session with a person. A reply without a tool call ends y
 {{- end}}`
 )
 
-func interact(ag *agent.Agent, mdlCfg config.ModelConfig, ic string) error {
+func interact(ag *agent.Agent, mdlCfg config.ModelConfig, ic string, skills []*Skill) error {
+	if ic != "" && verbose {
+		fmt.Printf("{%s}\n", ic)
+	}
+
 	line := liner.NewLiner()
 	defer line.Close()
 
@@ -116,6 +121,11 @@ func interact(ag *agent.Agent, mdlCfg config.ModelConfig, ic string) error {
 				}
 			*/
 			continue
+		}
+
+		if ic != "" {
+			s = fmt.Sprintf("%s\n%s", s, ic)
+			ic = ""
 		}
 
 		err = ag.Generate(ctx, s,
@@ -179,11 +189,8 @@ func main() {
 		fmt.Printf("%s: %s\n", os.Args[0], err)
 		os.Exit(1)
 	}
-	_ = skills // XXX: pass to interact
 
-	fmt.Printf("{%s}\n", ic)
-
-	err = interact(ag, agntCfg.ModelConfig, ic)
+	err = interact(ag, agntCfg.ModelConfig, ic, skills)
 	if err != nil {
 		fmt.Printf("%s: %s\n", os.Args[0], err)
 		os.Exit(1)
