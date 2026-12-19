@@ -9,7 +9,6 @@ To Do:
 - add -context switch to specify template for initial context
 - fix slash commands
 - transcript.jsonl
-- test instructions in initial context
 - skills as slash commands
 
 - Slash commands

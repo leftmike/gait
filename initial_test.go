@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func mkdirs(t *testing.T, dirs ...string) {
@@ -305,5 +307,148 @@ Instructions the person keeps for particular kinds of task, one file each. Read 
 	}
 	if strings.Contains(s, "<skills>") {
 		t.Errorf("initialize: unexpected skills in %q", s)
+	}
+}
+
+func TestInitialContextInstructions(t *testing.T) {
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	home := filepath.Join(tmp, "home")
+	repo := filepath.Join(tmp, "repo")
+	a := filepath.Join(repo, "a")
+	b := filepath.Join(a, "b")
+	makeGitDir(t, filepath.Join(repo, ".git"))
+	mkdirs(t, home, b)
+	t.Setenv("HOME", home)
+
+	writeFile(t, filepath.Join(tmp, "AGENTS.md"), "above repo\n")
+	writeFile(t, filepath.Join(home, ".gait", "CLAUDE.md"), "user claude\n")
+	writeFile(t, filepath.Join(repo, "AGENTS.md"), "repo agents\n")
+	writeFile(t, filepath.Join(repo, "CLAUDE.md"), "repo claude\n")
+	writeFile(t, filepath.Join(b, "CLAUDE.md"), "\n\n  b claude\nline two  \n\n")
+
+	t.Chdir(b)
+	s, _, err := initialize(initialContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := `</context>
+<user_instructions path="` + filepath.Join(home, ".gait", "CLAUDE.md") + `">
+user claude
+</user_instructions>
+<project_instructions path="` + filepath.Join(repo, "AGENTS.md") + `">
+repo agents
+</project_instructions>
+<project_instructions path="` + filepath.Join(b, "CLAUDE.md") + `">
+b claude
+line two
+</project_instructions>`
+	if !strings.HasSuffix(s, want) {
+		t.Errorf("initialize: got %q\nwant suffix %q", s, want)
+	}
+
+	writeFile(t, filepath.Join(home, ".gait", "AGENTS.md"), "user agents\n")
+	writeFile(t, filepath.Join(a, "AGENTS.md"), "a agents\n")
+	t.Chdir(a)
+	s, _, err = initialize(initialContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want = `</context>
+<user_instructions path="` + filepath.Join(home, ".gait", "AGENTS.md") + `">
+user agents
+</user_instructions>
+<project_instructions path="` + filepath.Join(repo, "AGENTS.md") + `">
+repo agents
+</project_instructions>
+<project_instructions path="` + filepath.Join(a, "AGENTS.md") + `">
+a agents
+</project_instructions>`
+	if !strings.HasSuffix(s, want) {
+		t.Errorf("initialize: got %q\nwant suffix %q", s, want)
+	}
+
+	os.RemoveAll(filepath.Join(home, ".gait"))
+	os.Remove(filepath.Join(repo, "AGENTS.md"))
+	os.Remove(filepath.Join(repo, "CLAUDE.md"))
+	os.Remove(filepath.Join(a, "AGENTS.md"))
+	s, _, err = initialize(initialContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(s, "</context>") {
+		t.Errorf("initialize: unexpected instructions in %q", s)
+	}
+
+	if gitRootDir(tmp) == "" {
+		t.Chdir(tmp)
+		s, _, err = initialize(initialContext)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = `</context>
+<project_instructions path="` + filepath.Join(tmp, "AGENTS.md") + `">
+above repo
+</project_instructions>`
+		if !strings.HasSuffix(s, want) {
+			t.Errorf("initialize: got %q\nwant suffix %q", s, want)
+		}
+	}
+}
+
+func TestReadInstruction(t *testing.T) {
+	tmp := t.TempDir()
+
+	inst, err := readInstruction(tmp, "tag", instructionNames)
+	if inst != nil || err != nil {
+		t.Errorf("readInstruction(empty): got %v, %v want nil, nil", inst, err)
+	}
+
+	long := strings.Repeat("x", maxInstructionText+10)
+	path := filepath.Join(tmp, "CLAUDE.md")
+	writeFile(t, path, long)
+	inst, err = readInstruction(tmp, "tag", instructionNames)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := long[:maxInstructionText] + "\n…[truncated; full file: " + path + "]"
+	if inst.tag != "tag" || inst.path != path || inst.text != want {
+		t.Errorf("readInstruction(long): got %+v", inst)
+	}
+
+	writeFile(t, path, strings.Repeat("x", maxInstructionText-1)+"é and more")
+	inst, err = readInstruction(tmp, "tag", instructionNames)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = strings.Repeat("x", maxInstructionText-1) + "\n…[truncated; full file: " + path + "]"
+	if inst.text != want || !utf8.ValidString(inst.text) {
+		t.Errorf("readInstruction(split rune): got %q", inst.text[maxInstructionText-10:])
+	}
+
+	if os.Geteuid() == 0 {
+		return
+	}
+	writeFile(t, filepath.Join(tmp, "AGENTS.md"), "unreadable\n")
+	err = os.Chmod(filepath.Join(tmp, "AGENTS.md"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst, err = readInstruction(tmp, "tag", instructionNames)
+	if inst != nil || !errors.Is(err, os.ErrPermission) {
+		t.Errorf("readInstruction(unreadable): got %v, %v want nil, permission error", inst, err)
+	}
+
+	sub := filepath.Join(tmp, "sub")
+	writeFile(t, filepath.Join(sub, "AGENTS.md"), "sub agents\n")
+	insts, errs := readInstructions(sub, tmp, "tag", instructionNames)
+	if len(insts) != 1 || insts[0].text != "sub agents" || len(errs) != 1 ||
+		!errors.Is(errs[0], os.ErrPermission) {
+		t.Errorf("readInstructions(unreadable root): got %v, %v", insts, errs)
 	}
 }
