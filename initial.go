@@ -52,7 +52,7 @@ Instructions the person keeps for particular kinds of task, one file each. Read 
 	*/
 )
 
-func initialize(ic string) (string, []*Skill, error) {
+func initialize(ic string) (string, []*skill, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return "", nil, err
@@ -83,7 +83,7 @@ func initialize(ic string) (string, []*Skill, error) {
 		skillDirs = append(skillDirs, filepath.Join(cwd, ".gait/skills"))
 	}
 
-	var skills []*Skill
+	var skills []*skill
 	for _, dir := range skillDirs {
 		dir = util.ExpandHome(dir)
 		var err error
@@ -102,8 +102,8 @@ func initialize(ic string) (string, []*Skill, error) {
 			"shell":          func() string { return shell },
 			"date":           func() string { return time.Now().Format("2006-01-02") },
 			"git_repository": func() string { return gitDir },
-			"skills": func() []*Skill {
-				var ret []*Skill
+			"skills": func() []*skill {
+				var ret []*skill
 				for _, sk := range skills {
 					if !sk.noModel {
 						ret = append(ret, sk)
@@ -111,9 +111,9 @@ func initialize(ic string) (string, []*Skill, error) {
 				}
 				return ret
 			},
-			"skill_name":        func(sk *Skill) string { return sk.name },
-			"skill_description": func(sk *Skill) string { return sk.description },
-			"skill_path":        func(sk *Skill) string { return sk.dir },
+			"skill_name":        func(sk *skill) string { return sk.name },
+			"skill_description": func(sk *skill) string { return sk.description },
+			"skill_path":        func(sk *skill) string { return sk.dir },
 		}).Parse(ic)
 	if err != nil {
 		return "", nil, err

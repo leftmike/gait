@@ -86,7 +86,7 @@ This is an interactive session with a person. A reply without a tool call ends y
 {{- end}}`
 )
 
-func interact(ag *agent.Agent, mdlCfg config.ModelConfig, ic string, skills []*Skill) error {
+func interact(ag *agent.Agent, mdlCfg config.ModelConfig, ic string, skills []*skill) error {
 	if ic != "" && verbose {
 		fmt.Printf("{%s}\n", ic)
 	}

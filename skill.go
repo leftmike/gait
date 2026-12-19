@@ -20,14 +20,14 @@ type frontmatter struct {
 	NoModel     bool   `yaml:"disable-model-invocation"`
 }
 
-type Skill struct { // XXX: skill?
+type skill struct {
 	name        string
 	description string
 	noModel     bool
 	dir         string
 }
 
-func readSkill(dir, name string) (*Skill, error) {
+func readSkill(dir, name string) (*skill, error) {
 	dir = filepath.Join(dir, name)
 	buf, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
 	if err != nil {
@@ -39,7 +39,7 @@ func readSkill(dir, name string) (*Skill, error) {
 		return nil, err
 	}
 
-	return &Skill{
+	return &skill{
 		name:        sf.Name,
 		description: sf.Description,
 		noModel:     sf.NoModel,
@@ -97,7 +97,7 @@ func parseSkill(name, s string) (frontmatter, string, error) {
 	return sf, body, nil
 }
 
-func readSkills(dir string, skills []*Skill) ([]*Skill, error) {
+func readSkills(dir string, skills []*skill) ([]*skill, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -123,7 +123,7 @@ func readSkills(dir string, skills []*Skill) ([]*Skill, error) {
 		}
 
 		skills = append(slices.DeleteFunc(skills,
-			func(sk2 *Skill) bool {
+			func(sk2 *skill) bool {
 				return sk2.name == sk.name
 			}), sk)
 	}
@@ -133,7 +133,7 @@ func readSkills(dir string, skills []*Skill) ([]*Skill, error) {
 
 var promptEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
-func skillsPrompt(skills []*Skill) string {
+func skillsPrompt(skills []*skill) string {
 	cnt := 0
 	for _, sk := range skills {
 		if !sk.noModel {
