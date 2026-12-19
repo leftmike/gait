@@ -8,6 +8,7 @@ import (
 	"strings"
 	"text/template"
 	"time"
+	"unicode/utf8"
 
 	"github.com/leftmike/gait/util"
 	"golang.org/x/sys/unix"
@@ -231,8 +232,11 @@ func readInstruction(dir, tag string, names []string) (*instruction, error) {
 		if err == nil {
 			text := strings.TrimSpace(string(buf))
 			if len(text) > maxInstructionText {
-				text = fmt.Sprintf("%s\n…[truncated; full file: %s]", text[:maxInstructionText],
-					path)
+				n := maxInstructionText
+				for n > 0 && !utf8.RuneStart(text[n]) {
+					n -= 1
+				}
+				text = fmt.Sprintf("%s\n…[truncated; full file: %s]", text[:n], path)
 			}
 
 			return &instruction{
