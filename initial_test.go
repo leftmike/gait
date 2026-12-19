@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -217,5 +219,91 @@ func TestMakeInitialContext(t *testing.T) {
 		if strings.Contains(s, "git repository:") {
 			t.Errorf("initialize: unexpected git repository in %q", s)
 		}
+	}
+}
+
+func writeSkill(t *testing.T, dir, name, desc string, noModel bool) {
+	t.Helper()
+	s := fmt.Sprintf("---\nname: %s\ndescription: %s\n", name, desc)
+	if noModel {
+		s += "disable-model-invocation: true\n"
+	}
+	writeFile(t, filepath.Join(dir, name, "SKILL.md"), s+"---\n# "+name+"\n")
+}
+
+func TestInitialContextSkills(t *testing.T) {
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	home := filepath.Join(tmp, "home")
+	repo := filepath.Join(tmp, "repo")
+	sub := filepath.Join(repo, "sub")
+	makeGitDir(t, filepath.Join(repo, ".git"))
+	mkdirs(t, home, sub)
+	t.Setenv("HOME", home)
+
+	homeSkills := filepath.Join(home, ".gait", "skills")
+	repoAgents := filepath.Join(repo, ".agents", "skills")
+	repoGait := filepath.Join(repo, ".gait", "skills")
+	subGait := filepath.Join(sub, ".gait", "skills")
+
+	writeSkill(t, homeSkills, "user-skill", "from home", false)
+	writeSkill(t, homeSkills, "shared", "from home", false)
+	writeSkill(t, repoAgents, "agents-skill", "from repo agents", false)
+	writeSkill(t, repoGait, "hidden", "not for the model", true)
+	writeSkill(t, repoGait, "shared", "from repo gait", false)
+	writeSkill(t, subGait, "sub-skill", "from sub <gait>", false)
+	writeFile(t, filepath.Join(repoGait, "broken", "SKILL.md"), "no frontmatter\n")
+
+	t.Chdir(sub)
+	s, skills, err := initialize(initialContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := `
+<skills>
+Instructions the person keeps for particular kinds of task, one file each. Read a file when your task matches its description.
+- user-skill: from home (` + filepath.Join(homeSkills, "user-skill") + `)
+- agents-skill: from repo agents (` + filepath.Join(repoAgents, "agents-skill") + `)
+- shared: from repo gait (` + filepath.Join(repoGait, "shared") + `)
+- sub-skill: from sub <gait> (` + filepath.Join(subGait, "sub-skill") + `)
+</skills>`
+	if !strings.HasSuffix(s, want) {
+		t.Errorf("initialize: got %q\nwant suffix %q", s, want)
+	}
+
+	var names []string
+	for _, sk := range skills {
+		names = append(names, sk.name)
+	}
+	wantNames := []string{"user-skill", "agents-skill", "hidden", "shared", "sub-skill"}
+	if !slices.Equal(names, wantNames) {
+		t.Errorf("initialize: skills got %v want %v", names, wantNames)
+	}
+
+	t.Chdir(repo)
+	s, _, err = initialize(initialContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(s, "sub-skill") {
+		t.Errorf("initialize: unexpected sub-skill in %q", s)
+	}
+
+	os.RemoveAll(homeSkills)
+	os.RemoveAll(filepath.Join(repo, ".agents"))
+	os.RemoveAll(filepath.Join(repoGait, "shared"))
+	s, skills, err = initialize(initialContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(skills) != 1 || skills[0].name != "hidden" {
+		t.Errorf("initialize: skills got %v want [hidden]", skills)
+	}
+	if strings.Contains(s, "<skills>") {
+		t.Errorf("initialize: unexpected skills in %q", s)
 	}
 }
