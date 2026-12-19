@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,7 +25,11 @@ git repository: {{.}}
 {{- end}}
 </environment>
 </context>
-XXX instructions go here
+{{- range instructions}}
+<{{instruction_tag .}} path="{{instruction_path .}}">
+{{instruction_text .}}
+</{{instruction_tag .}}>
+{{- end}}
 {{- with skills}}
 <skills>
 Instructions the person keeps for particular kinds of task, one file each. Read a file when your task matches its description.
@@ -35,11 +40,6 @@ Instructions the person keeps for particular kinds of task, one file each. Read 
 {{- end}}`
 	/*
 		<context>
-		{{- range .Instructions}}
-		<{{.Tag}} path="{{.Path}}">
-		{{.Text}}
-		</{{.Tag}}>
-		{{- end}}
 		{{- with .MCPServers}}
 		<mcp_servers>
 		MCP servers the person has set up, reached from bash: `{{$.Command}} tools <server>` lists a server's tools, `{{$.Command}} tools <server> <tool>` shows one with its input schema, and `{{$.Command}} call <server> <tool> '<JSON arguments>'` calls it.
@@ -50,6 +50,12 @@ Instructions the person keeps for particular kinds of task, one file each. Read 
 		{{- end}}
 		</context>
 	*/
+
+	instructionNames = []string{"AGENTS.md", "CLAUDE.md"}
+)
+
+const (
+	maxInstructionText = 40000
 )
 
 func initialize(ic string) (string, []*skill, error) {
@@ -93,6 +99,22 @@ func initialize(ic string) (string, []*skill, error) {
 		}
 	}
 
+	inst, err := readInstruction(util.ExpandHome("~/.gait"), "user_instructions",
+		instructionNames)
+	if err != nil && verbose {
+		fmt.Printf("%s: %s\n", os.Args[0], err)
+	}
+
+	insts, errs := readInstructions(cwd, gitDir, "project_instructions", instructionNames)
+	if errs != nil && verbose {
+		for _, err := range errs {
+			fmt.Printf("%s: %s\n", os.Args[0], err)
+		}
+	}
+	if inst != nil {
+		insts = append([]*instruction{inst}, insts...)
+	}
+
 	tmpl, err := template.New("context").Funcs(
 		map[string]any{
 			"cwd":            func() string { return cwd },
@@ -114,6 +136,10 @@ func initialize(ic string) (string, []*skill, error) {
 			"skill_name":        func(sk *skill) string { return sk.name },
 			"skill_description": func(sk *skill) string { return sk.description },
 			"skill_path":        func(sk *skill) string { return sk.dir },
+			"instructions":      func() []*instruction { return insts },
+			"instruction_tag":   func(inst *instruction) string { return inst.tag },
+			"instruction_path":  func(inst *instruction) string { return inst.path },
+			"instruction_text":  func(inst *instruction) string { return inst.text },
 		}).Parse(ic)
 	if err != nil {
 		return "", nil, err
@@ -190,4 +216,57 @@ func isGitDir(dir string) bool {
 	}
 
 	return true
+}
+
+type instruction struct {
+	tag  string
+	path string
+	text string
+}
+
+func readInstruction(dir, tag string, names []string) (*instruction, error) {
+	for _, name := range names {
+		path := filepath.Join(dir, name)
+		buf, err := os.ReadFile(path)
+		if err == nil {
+			text := strings.TrimSpace(string(buf))
+			if len(text) > maxInstructionText {
+				text = fmt.Sprintf("%s\n…[truncated; full file: %s]", text[:maxInstructionText],
+					path)
+			}
+
+			return &instruction{
+				tag:  tag,
+				path: path,
+				text: text,
+			}, nil
+		} else if errors.Is(err, os.ErrPermission) {
+			return nil, err
+		}
+	}
+
+	return nil, nil
+}
+
+func readInstructions(dir, root, tag string, names []string) ([]*instruction, []error) {
+	if dir == root || root == "" {
+		inst, err := readInstruction(dir, tag, names)
+		if err != nil {
+			return nil, []error{err}
+		} else if inst != nil {
+			return []*instruction{inst}, nil
+		}
+
+		return nil, nil
+	}
+
+	insts, errs := readInstructions(filepath.Dir(dir), root, tag, names)
+	inst, err := readInstruction(dir, tag, names)
+	if err != nil {
+		errs = append(errs, err)
+	} else if inst != nil {
+		insts = append(insts, inst)
+	}
+
+	return insts, errs
 }

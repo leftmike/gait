@@ -1,6 +1,6 @@
 /*
 To Do:
-- remove mcp
+- remove mcp directory; add support for mcp like freehand
 - model.Generate should take a stpfn func like agent.Generate
 - make bash tool the same as the one in freehand
 - if no provider is specified, pick one
@@ -9,11 +9,9 @@ To Do:
 - add -context switch to specify template for initial context
 - fix slash commands
 - transcript.jsonl
-- finish skills in initial context and test them
-
-- gait
--- init skills: ~/.gait/skills; .agents/skills; .gait/skills (git root) and cwd
--- initial context
+- test skills in initial context
+- test instructions in initial context
+- skills as slash commands
 
 - Slash commands
 -- /export: export the current conversation to a file or clipboard
