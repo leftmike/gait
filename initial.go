@@ -25,7 +25,6 @@ date: {{date}}
 git repository: {{.}}
 {{- end}}
 </environment>
-</context>
 {{- range instructions}}
 <{{instruction_tag .}} path="{{instruction_path .}}">
 {{instruction_text .}}
@@ -38,9 +37,9 @@ Instructions the person keeps for particular kinds of task, one file each. Read 
 - {{skill_name .}}: {{skill_description .}} ({{skill_path .}})
 {{- end}}
 </skills>
-{{- end}}`
+{{- end}}
+</context>`
 	/*
-		<context>
 		{{- with .MCPServers}}
 		<mcp_servers>
 		MCP servers the person has set up, reached from bash: `{{$.Command}} tools <server>` lists a server's tools, `{{$.Command}} tools <server> <tool>` shows one with its input schema, and `{{$.Command}} call <server> <tool> '<JSON arguments>'` calls it.
@@ -49,7 +48,6 @@ Instructions the person keeps for particular kinds of task, one file each. Read 
 		{{- end}}
 		</mcp_servers>
 		{{- end}}
-		</context>
 	*/
 
 	instructionNames = []string{"AGENTS.md", "CLAUDE.md"}

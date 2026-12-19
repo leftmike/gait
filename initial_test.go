@@ -188,7 +188,8 @@ func TestMakeInitialContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(s, "<context>\n<environment>\n") ||
-		!strings.Contains(s, "\n</environment>\n</context>\n") {
+		!strings.Contains(s, "\n</environment>\n") ||
+		!strings.HasSuffix(s, "\n</context>") {
 		t.Errorf("initialize: missing context or environment tags: %q", s)
 	}
 	for _, want := range []string{
@@ -272,7 +273,8 @@ Instructions the person keeps for particular kinds of task, one file each. Read 
 - agents-skill: from repo agents (` + filepath.Join(repoAgents, "agents-skill") + `)
 - shared: from repo gait (` + filepath.Join(repoGait, "shared") + `)
 - sub-skill: from sub <gait> (` + filepath.Join(subGait, "sub-skill") + `)
-</skills>`
+</skills>
+</context>`
 	if !strings.HasSuffix(s, want) {
 		t.Errorf("initialize: got %q\nwant suffix %q", s, want)
 	}
@@ -336,7 +338,7 @@ func TestInitialContextInstructions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := `</context>
+	want := `</environment>
 <user_instructions path="` + filepath.Join(home, ".gait", "CLAUDE.md") + `">
 user claude
 </user_instructions>
@@ -346,7 +348,8 @@ repo agents
 <project_instructions path="` + filepath.Join(b, "CLAUDE.md") + `">
 b claude
 line two
-</project_instructions>`
+</project_instructions>
+</context>`
 	if !strings.HasSuffix(s, want) {
 		t.Errorf("initialize: got %q\nwant suffix %q", s, want)
 	}
@@ -359,7 +362,7 @@ line two
 		t.Fatal(err)
 	}
 
-	want = `</context>
+	want = `</environment>
 <user_instructions path="` + filepath.Join(home, ".gait", "AGENTS.md") + `">
 user agents
 </user_instructions>
@@ -368,7 +371,8 @@ repo agents
 </project_instructions>
 <project_instructions path="` + filepath.Join(a, "AGENTS.md") + `">
 a agents
-</project_instructions>`
+</project_instructions>
+</context>`
 	if !strings.HasSuffix(s, want) {
 		t.Errorf("initialize: got %q\nwant suffix %q", s, want)
 	}
@@ -381,7 +385,7 @@ a agents
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(s, "</context>") {
+	if !strings.HasSuffix(s, "</environment>\n</context>") {
 		t.Errorf("initialize: unexpected instructions in %q", s)
 	}
 
@@ -391,10 +395,11 @@ a agents
 		if err != nil {
 			t.Fatal(err)
 		}
-		want = `</context>
+		want = `</environment>
 <project_instructions path="` + filepath.Join(tmp, "AGENTS.md") + `">
 above repo
-</project_instructions>`
+</project_instructions>
+</context>`
 		if !strings.HasSuffix(s, want) {
 			t.Errorf("initialize: got %q\nwant suffix %q", s, want)
 		}
