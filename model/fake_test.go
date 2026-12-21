@@ -1,4 +1,4 @@
-package model
+package model_test
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/leftmike/gait/config"
+	"github.com/leftmike/gait/model"
 	"github.com/leftmike/gait/tool"
 )
 
@@ -127,7 +128,9 @@ func (ft *fakeTool) tools() map[string]tool.Tool {
 	}
 }
 
-func newFakeModel(t *testing.T, clnt Client, mdlCfg config.ModelConfig, ft *fakeTool) Model {
+func newFakeModel(t *testing.T, clnt model.Client, mdlCfg config.ModelConfig,
+	ft *fakeTool) model.Model {
+
 	t.Helper()
 
 	mdl, err := clnt.NewModel(mdlCfg, ft.tools())
@@ -137,15 +140,15 @@ func newFakeModel(t *testing.T, clnt Client, mdlCfg config.ModelConfig, ft *fake
 	return mdl
 }
 
-func stepTypes(st State) []StepType {
-	var types []StepType
+func stepTypes(st model.State) []model.StepType {
+	var types []model.StepType
 	for n := range st.Len() {
 		types = append(types, st.Step(n).Type)
 	}
 	return types
 }
 
-func checkSteps(t *testing.T, st State, want ...StepType) {
+func checkSteps(t *testing.T, st model.State, want ...model.StepType) {
 	t.Helper()
 
 	if got := stepTypes(st); !slices.Equal(got, want) {
@@ -169,18 +172,18 @@ const (
 "choices":[],"usage":{"prompt_tokens":1,"completion_tokens":0,"total_tokens":1}}`
 )
 
-func newFakeLlamaCpp(t *testing.T, fs *fakeServer) Client {
+func newFakeLlamaCpp(t *testing.T, fs *fakeServer) model.Client {
 	t.Helper()
 
-	clnt, err := NewClient(&config.ClientConfig{Provider: "llamacpp", BaseURL: fs.URL})
+	clnt, err := model.NewClient(&config.ClientConfig{Provider: "llamacpp", BaseURL: fs.URL})
 	if err != nil {
 		t.Fatalf("NewClient() failed with %s", err)
 	}
 	return clnt
 }
 
-func GenerateLoop(ctx context.Context, mdl Model, st State, tools map[string]tool.Tool,
-	opts *Options) error {
+func generateLoop(ctx context.Context, mdl model.Model, st model.State,
+	tools map[string]tool.Tool, opts *model.Options) error {
 
 	for {
 		toolCalls, err := mdl.Generate(ctx, st, opts)
@@ -216,12 +219,13 @@ func TestLlamaCppToolLoop(t *testing.T) {
 	st := clnt.NewState()
 	st.SystemPrompt("be brief")
 	st.Prompt("What is the temperature in Seattle?")
-	err := GenerateLoop(context.Background(), mdl, st, ft.tools(), &Options{})
+	err := generateLoop(context.Background(), mdl, st, ft.tools(), &model.Options{})
 	if err != nil {
 		t.Fatalf("Generate() failed with %s", err)
 	}
 
-	checkSteps(t, st, PromptStep, ToolCallStep, ToolOutputStep, ModelResponseStep)
+	checkSteps(t, st, model.PromptStep, model.ToolCallStep, model.ToolOutputStep,
+		model.ModelResponseStep)
 	if ft.location != "Seattle" {
 		t.Errorf("tool location: got %q want Seattle", ft.location)
 	}
@@ -274,12 +278,13 @@ func TestLlamaCppToolError(t *testing.T) {
 
 	st := clnt.NewState()
 	st.Prompt("What is the temperature in Seattle?")
-	err := GenerateLoop(context.Background(), mdl, st, ft.tools(), &Options{})
+	err := generateLoop(context.Background(), mdl, st, ft.tools(), &model.Options{})
 	if err != nil {
 		t.Fatalf("Generate() failed with %s", err)
 	}
 
-	checkSteps(t, st, PromptStep, ToolCallStep, ToolOutputStep, ModelResponseStep)
+	checkSteps(t, st, model.PromptStep, model.ToolCallStep, model.ToolOutputStep,
+		model.ModelResponseStep)
 	if step := st.Step(2); step.Content != "error: sensor offline" {
 		t.Errorf("tool output: got %q want error: sensor offline", step.Content)
 	}
@@ -311,7 +316,7 @@ func TestLlamaCppErrors(t *testing.T) {
 
 			st := clnt.NewState()
 			st.Prompt("hello")
-			err := GenerateLoop(context.Background(), mdl, st, nil, &Options{})
+			err := generateLoop(context.Background(), mdl, st, nil, &model.Options{})
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("Generate(): got %v want error containing %q", err, c.want)
 			}
@@ -344,10 +349,10 @@ const (
 		`"done":true,"done_reason":"length","prompt_eval_count":1,"eval_count":1}`
 )
 
-func newFakeOllama(t *testing.T, fs *fakeServer) Client {
+func newFakeOllama(t *testing.T, fs *fakeServer) model.Client {
 	t.Helper()
 
-	clnt, err := NewClient(&config.ClientConfig{Provider: "ollama", BaseURL: fs.URL})
+	clnt, err := model.NewClient(&config.ClientConfig{Provider: "ollama", BaseURL: fs.URL})
 	if err != nil {
 		t.Fatalf("NewClient() failed with %s", err)
 	}
@@ -384,13 +389,13 @@ func TestOllamaToolLoop(t *testing.T) {
 	st := clnt.NewState()
 	st.SystemPrompt("be brief")
 	st.Prompt("What is the temperature in Seattle?")
-	err := GenerateLoop(context.Background(), mdl, st, ft.tools(), &Options{})
+	err := generateLoop(context.Background(), mdl, st, ft.tools(), &model.Options{})
 	if err != nil {
 		t.Fatalf("Generate() failed with %s", err)
 	}
 
-	checkSteps(t, st, PromptStep, ThinkingStep, ToolCallStep, ToolOutputStep,
-		ModelResponseStep)
+	checkSteps(t, st, model.PromptStep, model.ThinkingStep, model.ToolCallStep,
+		model.ToolOutputStep, model.ModelResponseStep)
 	if ft.location != "Seattle" {
 		t.Errorf("tool location: got %q want Seattle", ft.location)
 	}
@@ -454,7 +459,7 @@ func TestOllamaErrors(t *testing.T) {
 
 			st := clnt.NewState()
 			st.Prompt("hello")
-			err := GenerateLoop(context.Background(), mdl, st, nil, &Options{})
+			err := generateLoop(context.Background(), mdl, st, nil, &model.Options{})
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("Generate(): got %v want error containing %q", err, c.want)
 			}
