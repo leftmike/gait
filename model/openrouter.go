@@ -305,6 +305,13 @@ func (st *openRouterState) Prompt(s string) {
 	})
 }
 
+func (st *openRouterState) Harness(s string) {
+	st.steps = append(st.steps, openRouterStep{
+		typ:     HarnessStep,
+		content: s,
+	})
+}
+
 func (st *openRouterState) ToolOutput(name, id, out string, isError bool) {
 	st.steps = append(st.steps, openRouterStep{
 		typ:     ToolOutputStep,
@@ -365,7 +372,7 @@ func (st *openRouterState) toMessages() ([]components.ChatMessages, int) {
 	var reasoning []components.ReasoningDetailUnion
 	for _, step := range st.steps {
 		switch step.typ {
-		case PromptStep:
+		case PromptStep, HarnessStep:
 			msgs = append(msgs, openRouterUserMessage(step.content))
 			txtLen += len(step.content)
 			reasoning = nil

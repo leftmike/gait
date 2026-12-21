@@ -138,7 +138,7 @@ func (st *chatAPIState) toOllamaMessages() ([]ollama.Message, int) {
 	var thinking string
 	for _, step := range st.steps {
 		switch step.typ {
-		case PromptStep:
+		case PromptStep, HarnessStep:
 			msgs = append(msgs, ollama.Message{Role: "user", Content: step.content})
 			txtLen += len(step.content)
 

@@ -267,6 +267,13 @@ func (st *chatAPIState) Prompt(s string) {
 	})
 }
 
+func (st *chatAPIState) Harness(s string) {
+	st.steps = append(st.steps, chatAPIStep{
+		typ:     HarnessStep,
+		content: s,
+	})
+}
+
 func (st *chatAPIState) ToolOutput(name, id, out string, isError bool) {
 	st.steps = append(st.steps, chatAPIStep{
 		typ:     ToolOutputStep,
@@ -332,7 +339,7 @@ func (st *chatAPIState) toMessages() ([]openai.ChatCompletionMessageParamUnion, 
 
 	for _, step := range st.steps {
 		switch step.typ {
-		case PromptStep:
+		case PromptStep, HarnessStep:
 			msgs = append(msgs, openai.UserMessage(step.content))
 			txtLen += len(step.content)
 

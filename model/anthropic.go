@@ -149,7 +149,7 @@ func (st *anthropicState) toMessageParams() ([]anthropic.MessageParam, int) {
 		var blk anthropic.ContentBlockParamUnion
 
 		switch step.typ {
-		case PromptStep:
+		case PromptStep, HarnessStep:
 			role = anthropic.MessageParamRoleUser
 			blk = anthropic.NewTextBlock(step.content)
 
@@ -366,6 +366,13 @@ func (st *anthropicState) SystemPrompt(s string) {
 func (st *anthropicState) Prompt(s string) {
 	st.steps = append(st.steps, anthropicStep{
 		typ:     PromptStep,
+		content: s,
+	})
+}
+
+func (st *anthropicState) Harness(s string) {
+	st.steps = append(st.steps, anthropicStep{
+		typ:     HarnessStep,
 		content: s,
 	})
 }

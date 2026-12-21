@@ -39,6 +39,7 @@ func TestAnthropicToMessageParams(t *testing.T) {
 			{typ: ToolCallStep, name: "g", id: "c2", input: testInput},
 			{typ: ToolOutputStep, name: "f", id: "c1", content: "o1"},
 			{typ: ToolOutputStep, name: "g", id: "c2", content: "e1", isError: true},
+			{typ: HarnessStep, content: "h1"},
 			{typ: ModelResponseStep, content: "r2"},
 		},
 	}
@@ -69,10 +70,10 @@ func TestAnthropicToMessageParams(t *testing.T) {
 		"assistant:thinking,text",
 		"user:text",
 		"assistant:thinking,tool_use,tool_use",
-		"user:tool_result,tool_result",
+		"user:tool_result,tool_result,text",
 		"assistant:text",
 	})
-	checkTxtLen(t, txtLen, 30)
+	checkTxtLen(t, txtLen, 32)
 
 	if th := params[1].Content[0].OfThinking; th.Signature != "s1" || th.Thinking != "t1" {
 		t.Errorf("thinking block: got %+v", th)
@@ -87,6 +88,9 @@ func TestAnthropicToMessageParams(t *testing.T) {
 	bad := params[4].Content[1].OfToolResult
 	if bad.ToolUseID != "c2" || !bad.IsError.Value {
 		t.Errorf("error tool result block: got %+v", bad)
+	}
+	if txt := params[4].Content[2].OfText; txt.Text != "h1" {
+		t.Errorf("harness text block: got %+v", txt)
 	}
 }
 
@@ -105,6 +109,7 @@ func TestGoogleToContents(t *testing.T) {
 			{typ: ToolCallStep, name: "g", id: "c2", input: testInput, args: args},
 			{typ: ToolOutputStep, name: "f", id: "c1", content: "o1"},
 			{typ: ToolOutputStep, name: "g", id: "c2", content: "e1", isError: true},
+			{typ: HarnessStep, content: "h1"},
 			{typ: ModelResponseStep, content: "r2"},
 		},
 	}
@@ -124,10 +129,10 @@ func TestGoogleToContents(t *testing.T) {
 		"model:thought,text",
 		"user:text",
 		"model:thought,function call,function call",
-		"user:function response,function response",
+		"user:function response,function response,text",
 		"model:text",
 	})
-	checkTxtLen(t, txtLen, 30)
+	checkTxtLen(t, txtLen, 32)
 
 	if sig := string(cnts[1].Parts[1].ThoughtSignature); sig != "s1" {
 		t.Errorf("response thought signature: got %q want s1", sig)
@@ -187,6 +192,7 @@ func TestOpenAIToInputItemList(t *testing.T) {
 			{typ: ToolCallStep, name: "g", id: "c2", input: string(testInput)},
 			{typ: ToolOutputStep, name: "f", id: "c1", content: "o1"},
 			{typ: ToolOutputStep, name: "g", id: "c2", content: "e1"},
+			{typ: HarnessStep, content: "h1"},
 			{typ: ModelResponseStep, content: "r2"},
 		},
 	}
@@ -221,9 +227,10 @@ func TestOpenAIToInputItemList(t *testing.T) {
 		"function_call",
 		"function_call_output",
 		"function_call_output",
+		"input_message:developer",
 		"output_message",
 	})
-	checkTxtLen(t, txtLen, 33)
+	checkTxtLen(t, txtLen, 35)
 
 	rs := lst[2].OfReasoning
 	if rs.ID != "rs1" || rs.EncryptedContent.Value != "enc1" || rs.Summary[0].Text != "t1" {
@@ -258,6 +265,7 @@ func TestOpenRouterToMessages(t *testing.T) {
 			{typ: ToolCallStep, name: "g", id: "c2", input: string(testInput)},
 			{typ: ToolOutputStep, name: "f", id: "c1", content: "o1"},
 			{typ: ToolOutputStep, name: "g", id: "c2", content: "e1"},
+			{typ: HarnessStep, content: "h1"},
 			{typ: ModelResponseStep, content: "r2"},
 		},
 	}
@@ -294,9 +302,10 @@ func TestOpenRouterToMessages(t *testing.T) {
 		"assistant:reasoning:tool_call:tool_call",
 		"tool:c1",
 		"tool:c2",
+		"user",
 		"assistant",
 	})
-	checkTxtLen(t, txtLen, 29)
+	checkTxtLen(t, txtLen, 31)
 
 	if tc := msgs[4].ChatAssistantMessage.ToolCalls[1]; tc.ID != "c2" || tc.Function.Name != "g" {
 		t.Errorf("tool call: got %+v", tc)
@@ -316,6 +325,7 @@ func chatAPITestState() chatAPIState {
 			{typ: ToolCallStep, name: "g", id: "c2", input: string(testInput)},
 			{typ: ToolOutputStep, name: "f", id: "c1", content: "o1"},
 			{typ: ToolOutputStep, name: "g", id: "c2", content: "e1"},
+			{typ: HarnessStep, content: "h1"},
 			{typ: ModelResponseStep, content: "r2"},
 			{typ: PromptStep, content: "p3"},
 			{typ: ModelResponseStep, content: "r3"},
@@ -359,12 +369,13 @@ func TestChatAPIToMessages(t *testing.T) {
 		"assistant:c1:c2",
 		"tool:c1",
 		"tool:c2",
+		"user",
 		"assistant:r2",
 		"user",
 		"assistant:r3:c3",
 		"tool:c3",
 	})
-	checkTxtLen(t, txtLen, 42)
+	checkTxtLen(t, txtLen, 44)
 }
 
 func TestToOllamaMessages(t *testing.T) {
@@ -393,13 +404,14 @@ func TestToOllamaMessages(t *testing.T) {
 		"assistant:thinking=t2:f:g",
 		"tool:o1",
 		"tool:e1",
+		"user:h1",
 		"assistant:r2",
 		"user:p3",
 		"assistant:r3",
 		"assistant:f",
 		"tool:o3",
 	})
-	checkTxtLen(t, txtLen, 46)
+	checkTxtLen(t, txtLen, 48)
 
 	if v, ok := msgs[4].ToolCalls[0].Function.Arguments.Get("a"); !ok || v != float64(1) {
 		t.Errorf("tool call arguments: got %v, %v", v, ok)
@@ -409,6 +421,7 @@ func TestToOllamaMessages(t *testing.T) {
 func TestStepTypeString(t *testing.T) {
 	cases := map[StepType]string{
 		PromptStep:        "PromptStep",
+		HarnessStep:       "HarnessStep",
 		ModelResponseStep: "ModelResponseStep",
 		ThinkingStep:      "ThinkingStep",
 		ToolCallStep:      "ToolCallStep",

@@ -60,6 +60,7 @@ const (
 	ThinkingStep
 	ToolCallStep
 	ToolOutputStep
+	HarnessStep
 )
 
 func (st StepType) String() string {
@@ -74,6 +75,8 @@ func (st StepType) String() string {
 		return "ToolCallStep"
 	case ToolOutputStep:
 		return "ToolOutputStep"
+	case HarnessStep:
+		return "HarnessStep"
 	default:
 		return fmt.Sprintf("StepType(%d)", st)
 	}
@@ -81,7 +84,7 @@ func (st StepType) String() string {
 
 type Step struct {
 	Type    StepType
-	Content string          // Prompt, ModelResponse, Thinking, and ToolOutput
+	Content string          // Prompt, ModelResponse, Thinking, ToolOutput, and Harness
 	Name    string          // ToolCall and ToolOutput
 	ID      string          // ToolCall and ToolOutput
 	Input   json.RawMessage // ToolCall
@@ -92,6 +95,7 @@ type State interface {
 	SystemPrompt(s string)
 	Prompt(s string)
 	ToolOutput(name, id, out string, isError bool)
+	Harness(s string)
 	Len() int
 	Step(n int) Step
 	Clear()

@@ -323,6 +323,13 @@ func (st *openAIState) Prompt(s string) {
 	})
 }
 
+func (st *openAIState) Harness(s string) {
+	st.steps = append(st.steps, openAIStep{
+		typ:     HarnessStep,
+		content: s,
+	})
+}
+
 func (st *openAIState) ToolOutput(name, id, out string, isError bool) {
 	st.steps = append(st.steps, openAIStep{
 		typ:     ToolOutputStep,
@@ -389,6 +396,10 @@ func (st *openAIState) toInputItemList() ([]responses.ResponseInputItemUnionPara
 		switch step.typ {
 		case PromptStep:
 			lst = append(lst, openAIInputText("user", step.content))
+			txtLen += len(step.content)
+
+		case HarnessStep:
+			lst = append(lst, openAIInputText("developer", step.content))
 			txtLen += len(step.content)
 
 		case ModelResponseStep:

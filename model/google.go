@@ -182,7 +182,7 @@ func (st *googleState) toContents() ([]*genai.Content, int) {
 		var prt *genai.Part
 
 		switch step.typ {
-		case PromptStep:
+		case PromptStep, HarnessStep:
 			role = "user"
 			prt = &genai.Part{
 				Text: step.content,
@@ -410,6 +410,13 @@ func (st *googleState) SystemPrompt(s string) {
 func (st *googleState) Prompt(s string) {
 	st.steps = append(st.steps, googleStep{
 		typ:     PromptStep,
+		content: s,
+	})
+}
+
+func (st *googleState) Harness(s string) {
+	st.steps = append(st.steps, googleStep{
+		typ:     HarnessStep,
 		content: s,
 	})
 }
