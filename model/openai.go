@@ -43,6 +43,7 @@ type openAIStep struct {
 	id        string
 	input     string
 	encrypted string
+	isError   bool
 }
 
 type openAIState struct {
@@ -328,6 +329,7 @@ func (st *openAIState) ToolOutput(name, id, out string, isError bool) {
 		name:    name,
 		id:      id,
 		content: out,
+		isError: isError,
 	})
 }
 
@@ -343,6 +345,7 @@ func (st *openAIState) Step(n int) Step {
 		Name:    step.name,
 		ID:      step.id,
 		Input:   json.RawMessage(step.input),
+		IsError: step.isError,
 	}
 }
 

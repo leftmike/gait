@@ -160,6 +160,7 @@ func (st *chatAPIState) toOllamaMessages() ([]ollama.Message, int) {
 					Arguments: args,
 				},
 			}
+			txtLen += len(step.input)
 
 			if len(msgs) > 0 && msgs[len(msgs)-1].Role == "assistant" &&
 				msgs[len(msgs)-1].Content == "" {
@@ -224,7 +225,10 @@ func (mdl *ollamaModel) Generate(ctx context.Context, ast State, opts *Options) 
 	}
 
 	var toolCalls []ToolCall
+	var inputTokens, outputTokens int
 	err := mdl.clnt.client.Chat(ctx, req, func(rsp ollama.ChatResponse) error {
+		inputTokens += rsp.PromptEvalCount
+		outputTokens += rsp.EvalCount
 		st.inputTokens += int64(rsp.PromptEvalCount)
 		st.outputTokens += int64(rsp.EvalCount)
 		st.contextTokens = int64(rsp.PromptEvalCount) + int64(rsp.EvalCount)
@@ -267,6 +271,10 @@ func (mdl *ollamaModel) Generate(ctx context.Context, ast State, opts *Options) 
 	})
 	if opts.Trace {
 		fmt.Print(err)
+		if opts.Verbose {
+			fmt.Printf(" tokens: input: %d output: %d total: %d", inputTokens, outputTokens,
+				inputTokens+outputTokens)
+		}
 		fmt.Println()
 	}
 	if err != nil {

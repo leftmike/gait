@@ -364,7 +364,7 @@ func TestChatAPIToMessages(t *testing.T) {
 		"assistant:r3:c3",
 		"tool:c3",
 	})
-	checkTxtLen(t, txtLen, 21)
+	checkTxtLen(t, txtLen, 42)
 }
 
 func TestToOllamaMessages(t *testing.T) {
@@ -399,7 +399,7 @@ func TestToOllamaMessages(t *testing.T) {
 		"assistant:f",
 		"tool:o3",
 	})
-	checkTxtLen(t, txtLen, 25)
+	checkTxtLen(t, txtLen, 46)
 
 	if v, ok := msgs[4].ToolCalls[0].Function.Arguments.Get("a"); !ok || v != float64(1) {
 		t.Errorf("tool call arguments: got %v, %v", v, ok)

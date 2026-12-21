@@ -43,6 +43,7 @@ type openRouterStep struct {
 	id        string
 	input     string
 	reasoning []components.ReasoningDetailUnion
+	isError   bool
 }
 
 type openRouterState struct {
@@ -310,6 +311,7 @@ func (st *openRouterState) ToolOutput(name, id, out string, isError bool) {
 		name:    name,
 		id:      id,
 		content: out,
+		isError: isError,
 	})
 }
 
@@ -323,7 +325,9 @@ func (st *openRouterState) Step(n int) Step {
 		Type:    step.typ,
 		Content: step.content,
 		Name:    step.name,
+		ID:      step.id,
 		Input:   json.RawMessage(step.input),
+		IsError: step.isError,
 	}
 }
 

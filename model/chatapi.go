@@ -41,6 +41,7 @@ type chatAPIStep struct {
 	name    string
 	id      string
 	input   string
+	isError bool
 }
 
 type chatAPIState struct {
@@ -272,6 +273,7 @@ func (st *chatAPIState) ToolOutput(name, id, out string, isError bool) {
 		name:    name,
 		id:      id,
 		content: out,
+		isError: isError,
 	})
 }
 
@@ -287,6 +289,7 @@ func (st *chatAPIState) Step(n int) Step {
 		Name:    step.name,
 		ID:      step.id,
 		Input:   []byte(step.input),
+		IsError: step.isError,
 	}
 }
 
@@ -338,6 +341,7 @@ func (st *chatAPIState) toMessages() ([]openai.ChatCompletionMessageParamUnion, 
 			txtLen += len(step.content)
 
 		case ToolCallStep:
+			txtLen += len(step.input)
 			if len(msgs) == 0 || msgs[len(msgs)-1].OfAssistant == nil {
 				msgs = append(msgs, openai.ChatCompletionMessageParamUnion{
 					OfAssistant: &openai.ChatCompletionAssistantMessageParam{
