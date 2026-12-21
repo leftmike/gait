@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
@@ -17,13 +18,21 @@ import (
 type chatAPIClient struct {
 	client   openai.Client
 	provider string
+	name     string
+	models   map[string]ModelMetadata
+	effort   bool
 }
 
 type chatAPIModel struct {
-	clnt       *chatAPIClient
-	model      string
-	tools      map[string]tool.Tool
-	toolParams []openai.ChatCompletionToolUnionParam
+	clnt         *chatAPIClient
+	model        string
+	effort       shared.ReasoningEffort
+	maxTokens    int64
+	contextLimit int
+	inputCost    float64
+	outputCost   float64
+	tools        map[string]tool.Tool
+	toolParams   []openai.ChatCompletionToolUnionParam
 }
 
 type chatAPIStep struct {
@@ -57,6 +66,8 @@ func newLlamaCppClient(clntCfg *config.ClientConfig) (Client, error) {
 	return &chatAPIClient{
 		client:   openai.NewClient(option.WithBaseURL(baseURL), option.WithAPIKey(apiKey)),
 		provider: clntCfg.Provider,
+		name:     clntCfg.Provider,
+		models:   map[string]ModelMetadata{},
 	}, nil
 }
 
@@ -65,29 +76,80 @@ func (clnt *chatAPIClient) Provider() string {
 }
 
 func (clnt *chatAPIClient) ProviderName() string {
-	return clnt.provider // XXX
+	return clnt.name
 }
 
 func (clnt *chatAPIClient) ListModels() map[string]ModelMetadata {
-	return map[string]ModelMetadata{} // XXX
+	return clnt.models
 }
 
 func (clnt *chatAPIClient) NewModel(mdlCfg config.ModelConfig,
 	tools map[string]tool.Tool) (Model, error) {
 
 	// XXX: mdlCfg.IncludeThoughts
-	// XXX: mdlCfg.MaxTokens
 
+	var mmd ModelMetadata
+	if len(clnt.models) > 0 {
+		var ok bool
+		mmd, ok = clnt.models[strings.SplitN(mdlCfg.Model, ":", 2)[0]]
+		if !ok {
+			return nil, fmt.Errorf("unknown model: %s", mdlCfg.Model)
+		}
+	}
+
+	maxTokens := int64(mmd.OutputLimit) / 4
+	if mdlCfg.MaxTokens > 0 {
+		maxTokens = int64(mdlCfg.MaxTokens)
+	}
+	if mmd.OutputLimit > 0 && maxTokens > int64(mmd.OutputLimit) {
+		return nil, fmt.Errorf("max tokens %d exceeds output limit %d for model %s",
+			maxTokens, mmd.OutputLimit, mdlCfg.Model)
+	}
+
+	var effort shared.ReasoningEffort
 	if mdlCfg.Effort != "" && mdlCfg.Effort != "default" {
-		return nil, fmt.Errorf("%s: effort is not supported: %s", clnt.provider, mdlCfg.Effort)
+		if !clnt.effort {
+			return nil, fmt.Errorf("%s: effort is not supported: %s", clnt.provider,
+				mdlCfg.Effort)
+		}
+		var err error
+		effort, err = toChatAPIEffort(mdlCfg.Effort)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	return &chatAPIModel{
-		clnt:       clnt,
-		model:      mdlCfg.Model,
-		tools:      tools,
-		toolParams: toOpenAICompatTools(tools),
+		clnt:         clnt,
+		model:        mdlCfg.Model,
+		effort:       effort,
+		maxTokens:    maxTokens,
+		contextLimit: mmd.ContextLimit,
+		inputCost:    mmd.InputCost,
+		outputCost:   mmd.OutputCost,
+		tools:        tools,
+		toolParams:   toOpenAICompatTools(tools),
 	}, nil
+}
+
+func toChatAPIEffort(effort string) (shared.ReasoningEffort, error) {
+	switch effort {
+	case "none":
+		return shared.ReasoningEffortNone, nil
+	case "minimal":
+		return shared.ReasoningEffortMinimal, nil
+	case "low":
+		return shared.ReasoningEffortLow, nil
+	case "medium":
+		return shared.ReasoningEffortMedium, nil
+	case "high":
+		return shared.ReasoningEffortHigh, nil
+	case "xhigh":
+		return shared.ReasoningEffortXhigh, nil
+	default:
+		return "", fmt.Errorf("effort must be none, minimal, low, medium, high, or xhigh: %s",
+			effort)
+	}
 }
 
 func (clnt *chatAPIClient) NewState() State {
@@ -102,7 +164,7 @@ func (mdl *chatAPIModel) Generate(ctx context.Context, ast State, opts *Options)
 	msgs, txtLen := st.toMessages()
 
 	if opts.Trace {
-		fmt.Printf("Trace: %s Chat.Completions.New(", mdl.clnt.provider)
+		fmt.Printf("Trace: %s Chat.Completions.New(", mdl.clnt.name)
 		if opts.Verbose {
 			fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolParams), txtLen)
 		}
@@ -115,6 +177,12 @@ func (mdl *chatAPIModel) Generate(ctx context.Context, ast State, opts *Options)
 	}
 	if len(mdl.toolParams) > 0 {
 		params.Tools = mdl.toolParams
+	}
+	if mdl.maxTokens > 0 {
+		params.MaxCompletionTokens = openai.Int(mdl.maxTokens)
+	}
+	if mdl.effort != "" {
+		params.ReasoningEffort = mdl.effort
 	}
 
 	rsp, err := mdl.clnt.client.Chat.Completions.New(ctx, params)
@@ -133,6 +201,8 @@ func (mdl *chatAPIModel) Generate(ctx context.Context, ast State, opts *Options)
 	st.inputTokens += rsp.Usage.PromptTokens
 	st.outputTokens += rsp.Usage.CompletionTokens
 	st.contextTokens = rsp.Usage.PromptTokens + rsp.Usage.CompletionTokens
+	st.inputCost += float64(rsp.Usage.PromptTokens) / 10_000 * mdl.inputCost
+	st.outputCost += float64(rsp.Usage.CompletionTokens) / 10_000 * mdl.outputCost
 
 	if len(rsp.Choices) == 0 {
 		return nil, fmt.Errorf("%s: no choices returned", mdl.clnt.provider)
@@ -182,7 +252,7 @@ func toOpenAICompatTools(tools map[string]tool.Tool) []openai.ChatCompletionTool
 }
 
 func (mdl *chatAPIModel) ContextLimit() int {
-	return 0 // XXX: no model metadata available
+	return mdl.contextLimit
 }
 
 func (st *chatAPIState) SystemPrompt(s string) {
