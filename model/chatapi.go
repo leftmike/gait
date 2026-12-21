@@ -11,7 +11,6 @@ import (
 
 	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/tool"
-	"github.com/leftmike/gait/util"
 )
 
 // Model for OpenAI-compatible Chat Completions API (/v1/chat/completions)
@@ -95,101 +94,77 @@ func (clnt *chatAPIClient) NewState() State {
 	return &chatAPIState{}
 }
 
-func (mdl *chatAPIModel) Generate(ctx context.Context, ast State, opts *Options) error {
+func (mdl *chatAPIModel) Generate(ctx context.Context, ast State, opts *Options) ([]ToolCall,
+	error) {
+
 	st := ast.(*chatAPIState)
 
-	for {
-		msgs, txtLen := st.toMessages()
+	msgs, txtLen := st.toMessages()
 
-		if opts.Trace {
-			fmt.Printf("Trace: %s Chat.Completions.New(", mdl.clnt.provider)
-			if opts.Verbose {
-				fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolParams), txtLen)
-			}
-			fmt.Print(") -> ")
+	if opts.Trace {
+		fmt.Printf("Trace: %s Chat.Completions.New(", mdl.clnt.provider)
+		if opts.Verbose {
+			fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolParams), txtLen)
 		}
-
-		params := openai.ChatCompletionNewParams{
-			Model:    mdl.model,
-			Messages: msgs,
-		}
-		if len(mdl.toolParams) > 0 {
-			params.Tools = mdl.toolParams
-		}
-
-		rsp, err := mdl.clnt.client.Chat.Completions.New(ctx, params)
-		if opts.Trace {
-			fmt.Print(err)
-			if opts.Verbose && rsp != nil {
-				fmt.Printf(" tokens: input: %d output: %d total: %d",
-					rsp.Usage.PromptTokens, rsp.Usage.CompletionTokens, rsp.Usage.TotalTokens)
-			}
-			fmt.Println()
-		}
-		if err != nil {
-			return err
-		}
-
-		st.inputTokens += rsp.Usage.PromptTokens
-		st.outputTokens += rsp.Usage.CompletionTokens
-		st.contextTokens = rsp.Usage.PromptTokens + rsp.Usage.CompletionTokens
-
-		if len(rsp.Choices) == 0 {
-			return fmt.Errorf("%s: no choices returned", mdl.clnt.provider)
-		}
-		if rsp.Choices[0].FinishReason == "length" {
-			return fmt.Errorf("max tokens reached: output was truncated")
-		}
-		msg := rsp.Choices[0].Message
-
-		if msg.Content != "" {
-			st.steps = append(st.steps, chatAPIStep{
-				typ:     ModelResponseStep,
-				content: msg.Content,
-			})
-		}
-
-		var toolCalls []openai.ChatCompletionMessageToolCallUnion
-		for _, tc := range msg.ToolCalls {
-			st.steps = append(st.steps, chatAPIStep{
-				typ:   ToolCallStep,
-				name:  tc.Function.Name,
-				id:    tc.ID,
-				input: tc.Function.Arguments,
-			})
-			toolCalls = append(toolCalls, tc)
-		}
-
-		if len(toolCalls) == 0 {
-			break
-		}
-
-		for _, tc := range toolCalls {
-			if opts.Trace {
-				fmt.Printf("Trace: calling %s(%s)\n", tc.Function.Name, tc.Function.Arguments)
-			}
-
-			out, err := tool.CallTool(ctx, mdl.tools, tc.Function.Name,
-				[]byte(tc.Function.Arguments))
-			if opts.Trace {
-				fmt.Printf("Trace: results from %s() -> (%s, ", tc.Function.Name,
-					util.Lines(out, 1, 160))
-				fmt.Print(err)
-				fmt.Println(")")
-			}
-			if err != nil {
-				out = fmt.Sprintf("error: %s", err)
-			}
-			st.steps = append(st.steps, chatAPIStep{
-				typ:     ToolOutputStep,
-				name:    tc.Function.Name,
-				id:      tc.ID,
-				content: out,
-			})
-		}
+		fmt.Print(") -> ")
 	}
 
-	return nil
+	params := openai.ChatCompletionNewParams{
+		Model:    mdl.model,
+		Messages: msgs,
+	}
+	if len(mdl.toolParams) > 0 {
+		params.Tools = mdl.toolParams
+	}
+
+	rsp, err := mdl.clnt.client.Chat.Completions.New(ctx, params)
+	if opts.Trace {
+		fmt.Print(err)
+		if opts.Verbose && rsp != nil {
+			fmt.Printf(" tokens: input: %d output: %d total: %d",
+				rsp.Usage.PromptTokens, rsp.Usage.CompletionTokens, rsp.Usage.TotalTokens)
+		}
+		fmt.Println()
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	st.inputTokens += rsp.Usage.PromptTokens
+	st.outputTokens += rsp.Usage.CompletionTokens
+	st.contextTokens = rsp.Usage.PromptTokens + rsp.Usage.CompletionTokens
+
+	if len(rsp.Choices) == 0 {
+		return nil, fmt.Errorf("%s: no choices returned", mdl.clnt.provider)
+	}
+	if rsp.Choices[0].FinishReason == "length" {
+		return nil, fmt.Errorf("max tokens reached: output was truncated")
+	}
+	msg := rsp.Choices[0].Message
+
+	if msg.Content != "" {
+		st.steps = append(st.steps, chatAPIStep{
+			typ:     ModelResponseStep,
+			content: msg.Content,
+		})
+	}
+
+	var toolCalls []ToolCall
+	for _, tc := range msg.ToolCalls {
+		st.steps = append(st.steps, chatAPIStep{
+			typ:   ToolCallStep,
+			name:  tc.Function.Name,
+			id:    tc.ID,
+			input: tc.Function.Arguments,
+		})
+		toolCalls = append(toolCalls, ToolCall{
+			Name:  tc.Function.Name,
+			ID:    tc.ID,
+			Input: []byte(tc.Function.Arguments),
+		})
+	}
+
+	return toolCalls, nil
 }
 
 func toOpenAICompatTools(tools map[string]tool.Tool) []openai.ChatCompletionToolUnionParam {
@@ -221,6 +196,15 @@ func (st *chatAPIState) Prompt(s string) {
 	})
 }
 
+func (st *chatAPIState) ToolOutput(name, id, out string, isError bool) {
+	st.steps = append(st.steps, chatAPIStep{
+		typ:     ToolOutputStep,
+		name:    name,
+		id:      id,
+		content: out,
+	})
+}
+
 func (st *chatAPIState) Len() int {
 	return len(st.steps)
 }
@@ -231,6 +215,7 @@ func (st *chatAPIState) Step(n int) Step {
 		Type:    step.typ,
 		Content: step.content,
 		Name:    step.name,
+		ID:      step.id,
 		Input:   []byte(step.input),
 	}
 }

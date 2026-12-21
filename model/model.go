@@ -31,13 +31,19 @@ type ModelMetadata struct {
 }
 
 type Model interface {
-	Generate(ctx context.Context, st State, opts *Options) error
+	Generate(ctx context.Context, st State, opts *Options) ([]ToolCall, error)
 	ContextLimit() int
 }
 
 type Options struct {
 	Verbose bool
 	Trace   bool
+}
+
+type ToolCall struct {
+	Name  string
+	ID    string
+	Input []byte
 }
 
 type ModelInfo struct {
@@ -77,12 +83,15 @@ type Step struct {
 	Type    StepType
 	Content string          // Prompt, ModelResponse, Thinking, and ToolOutput
 	Name    string          // ToolCall and ToolOutput
+	ID      string          // ToolCall and ToolOutput
 	Input   json.RawMessage // ToolCall
+	IsError bool            // ToolOutput
 }
 
 type State interface {
 	SystemPrompt(s string)
 	Prompt(s string)
+	ToolOutput(name, id, out string, isError bool)
 	Len() int
 	Step(n int) Step
 	Clear()

@@ -11,7 +11,6 @@ import (
 	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/llmreg"
 	"github.com/leftmike/gait/tool"
-	"github.com/leftmike/gait/util"
 )
 
 type googleClient struct {
@@ -52,12 +51,6 @@ type googleState struct {
 	contextTokens int32
 	inputCost     float64 // cents
 	outputCost    float64 // cents
-}
-
-type googleToolCall struct {
-	buf []byte
-	err error
-	prt *genai.Part
 }
 
 func newGoogleClient(apiKey string) (Client, error) {
@@ -255,7 +248,9 @@ func (st *googleState) toContents() ([]*genai.Content, int) {
 	return cnts, txtLen
 }
 
-func (mdl *googleModel) Generate(ctx context.Context, ast State, opts *Options) error {
+func (mdl *googleModel) Generate(ctx context.Context, ast State, opts *Options) ([]ToolCall,
+	error) {
+
 	st := ast.(*googleState)
 
 	gccfg := genai.GenerateContentConfig{
@@ -279,152 +274,116 @@ func (mdl *googleModel) Generate(ctx context.Context, ast State, opts *Options) 
 		}
 	}
 
-	for {
-		cnts, txtLen := st.toContents()
-		txtLen += len(st.systemPrompt)
+	cnts, txtLen := st.toContents()
+	txtLen += len(st.systemPrompt)
 
-		if opts.Trace {
-			fmt.Print("Trace: Google GenerateContent(")
-			if opts.Verbose {
-				fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.funcDecls), txtLen)
-			}
-			fmt.Print(") -> ")
+	if opts.Trace {
+		fmt.Print("Trace: Google GenerateContent(")
+		if opts.Verbose {
+			fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.funcDecls), txtLen)
+		}
+		fmt.Print(") -> ")
+	}
+
+	rsp, err := mdl.clnt.client.Models.GenerateContent(ctx, mdl.model, cnts, &gccfg)
+
+	if opts.Trace {
+		fmt.Print(err)
+		if opts.Verbose {
+			md := rsp.UsageMetadata
+			fmt.Printf(" tokens: input: %d output: %d total %d", md.PromptTokenCount,
+				md.CandidatesTokenCount, md.TotalTokenCount)
+		}
+		fmt.Println()
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	st.inputTokens += rsp.UsageMetadata.PromptTokenCount
+	st.outputTokens += rsp.UsageMetadata.CandidatesTokenCount
+	st.contextTokens = rsp.UsageMetadata.PromptTokenCount +
+		rsp.UsageMetadata.CandidatesTokenCount
+	st.inputCost += float64(rsp.UsageMetadata.PromptTokenCount) / 10_000 * mdl.inputCost
+	st.outputCost += float64(rsp.UsageMetadata.CandidatesTokenCount) / 10_000 * mdl.outputCost
+
+	if opts.Trace {
+		if opts.Verbose {
+			fmt.Print("Trace: Parts: [")
 		}
 
-		rsp, err := mdl.clnt.client.Models.GenerateContent(ctx, mdl.model, cnts, &gccfg)
-
-		if opts.Trace {
-			fmt.Print(err)
-			if opts.Verbose {
-				md := rsp.UsageMetadata
-				fmt.Printf(" tokens: input: %d output: %d total %d", md.PromptTokenCount,
-					md.CandidatesTokenCount, md.TotalTokenCount)
-			}
-			fmt.Println()
-		}
-		if err != nil {
-			return err
-		}
-
-		st.inputTokens += rsp.UsageMetadata.PromptTokenCount
-		st.outputTokens += rsp.UsageMetadata.CandidatesTokenCount
-		st.contextTokens = rsp.UsageMetadata.PromptTokenCount +
-			rsp.UsageMetadata.CandidatesTokenCount
-		st.inputCost += float64(rsp.UsageMetadata.PromptTokenCount) / 10_000 * mdl.inputCost
-		st.outputCost += float64(rsp.UsageMetadata.CandidatesTokenCount) / 10_000 * mdl.outputCost
-
-		if opts.Trace {
-			if opts.Verbose {
-				fmt.Print("Trace: Parts: [")
-			}
-
-			var cnt int
-			var needComma bool
-			for _, cnd := range rsp.Candidates {
-				for _, prt := range cnd.Content.Parts {
-					if opts.Verbose {
-						if needComma {
-							fmt.Print(", ")
-						} else {
-							needComma = true
-						}
-
-						fmt.Print(partType(prt))
-					}
-
-					cnt += 1
-				}
-			}
-
-			if opts.Verbose {
-				fmt.Println("]")
-			} else {
-				fmt.Printf("Trace: %d Parts\n", cnt)
-			}
-		}
-
-		var toolCalls []googleToolCall
+		var cnt int
+		var needComma bool
 		for _, cnd := range rsp.Candidates {
-			if cnd.FinishReason == genai.FinishReasonMaxTokens {
-				return fmt.Errorf("max tokens reached: output was truncated")
-			}
 			for _, prt := range cnd.Content.Parts {
-				if prt.Thought {
-					st.steps = append(st.steps, googleStep{
-						typ:     ThinkingStep,
-						content: prt.Text,
-					})
-				} else if prt.Text != "" {
-					st.steps = append(st.steps, googleStep{
-						typ:      ModelResponseStep,
-						content:  prt.Text,
-						thoughts: prt.ThoughtSignature,
-					})
-				} else if prt.FunctionCall != nil {
-					buf, err := json.Marshal(prt.FunctionCall.Args)
-
-					st.steps = append(st.steps, googleStep{
-						typ:      ToolCallStep,
-						name:     prt.FunctionCall.Name,
-						id:       prt.FunctionCall.ID,
-						input:    buf,
-						args:     prt.FunctionCall.Args,
-						thoughts: prt.ThoughtSignature,
-					})
-					toolCalls = append(toolCalls, googleToolCall{
-						buf: buf,
-						err: err,
-						prt: prt,
-					})
-				} else {
-					if opts.Trace {
-						fmt.Printf("Trace: unexpected Part: %s\n", partType(prt))
-					} else if opts.Verbose {
-						fmt.Printf("[%s]\n", partType(prt))
+				if opts.Verbose {
+					if needComma {
+						fmt.Print(", ")
+					} else {
+						needComma = true
 					}
+
+					fmt.Print(partType(prt))
 				}
+
+				cnt += 1
 			}
 		}
 
-		if len(toolCalls) == 0 {
-			break
-		}
-
-		for _, tc := range toolCalls {
-			var out string
-			err := tc.err
-			if err == nil {
-				if opts.Trace {
-					fmt.Printf("Trace: calling %s(%s)", tc.prt.FunctionCall.Name, tc.buf)
-					if opts.Verbose {
-						fmt.Printf(" id: %s", tc.prt.FunctionCall.ID)
-					}
-					fmt.Println()
-				}
-				out, err = tool.CallTool(ctx, mdl.tools, tc.prt.FunctionCall.Name,
-					tc.buf)
-				if opts.Trace {
-					fmt.Printf("Trace: results from %s() -> (%s, ", tc.prt.FunctionCall.Name,
-						util.Lines(out, 1, 160))
-					fmt.Print(err)
-					fmt.Println(")")
-				}
-			}
-
-			if err != nil {
-				out = fmt.Sprintf("error: %s", err)
-			}
-			st.steps = append(st.steps, googleStep{
-				typ:     ToolOutputStep,
-				name:    tc.prt.FunctionCall.Name,
-				id:      tc.prt.FunctionCall.ID,
-				content: out,
-				isError: err != nil,
-			})
+		if opts.Verbose {
+			fmt.Println("]")
+		} else {
+			fmt.Printf("Trace: %d Parts\n", cnt)
 		}
 	}
 
-	return nil
+	var toolCalls []ToolCall
+	for _, cnd := range rsp.Candidates {
+		if cnd.FinishReason == genai.FinishReasonMaxTokens {
+			return nil, fmt.Errorf("max tokens reached: output was truncated")
+		}
+		for _, prt := range cnd.Content.Parts {
+			if prt.Thought {
+				st.steps = append(st.steps, googleStep{
+					typ:     ThinkingStep,
+					content: prt.Text,
+				})
+			} else if prt.Text != "" {
+				st.steps = append(st.steps, googleStep{
+					typ:      ModelResponseStep,
+					content:  prt.Text,
+					thoughts: prt.ThoughtSignature,
+				})
+			} else if prt.FunctionCall != nil {
+				buf, err := json.Marshal(prt.FunctionCall.Args)
+				if err != nil {
+					return nil, err
+				}
+
+				st.steps = append(st.steps, googleStep{
+					typ:      ToolCallStep,
+					name:     prt.FunctionCall.Name,
+					id:       prt.FunctionCall.ID,
+					input:    buf,
+					args:     prt.FunctionCall.Args,
+					thoughts: prt.ThoughtSignature,
+				})
+				toolCalls = append(toolCalls, ToolCall{
+					Name:  prt.FunctionCall.Name,
+					ID:    prt.FunctionCall.ID,
+					Input: buf,
+				})
+			} else {
+				if opts.Trace {
+					fmt.Printf("Trace: unexpected Part: %s\n", partType(prt))
+				} else if opts.Verbose {
+					fmt.Printf("[%s]\n", partType(prt))
+				}
+			}
+		}
+	}
+
+	return toolCalls, nil
 }
 
 func toGoogleFuncDecls(tools map[string]tool.Tool) []*genai.FunctionDeclaration {
@@ -455,6 +414,16 @@ func (st *googleState) Prompt(s string) {
 	})
 }
 
+func (st *googleState) ToolOutput(name, id, out string, isError bool) {
+	st.steps = append(st.steps, googleStep{
+		typ:     ToolOutputStep,
+		name:    name,
+		id:      id,
+		content: out,
+		isError: isError,
+	})
+}
+
 func (st *googleState) Len() int {
 	return len(st.steps)
 }
@@ -465,7 +434,9 @@ func (st *googleState) Step(n int) Step {
 		Type:    step.typ,
 		Content: step.content,
 		Name:    step.name,
+		ID:      step.id,
 		Input:   step.input,
+		IsError: step.isError,
 	}
 }
 

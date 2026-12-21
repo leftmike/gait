@@ -14,7 +14,6 @@ import (
 	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/llmreg"
 	"github.com/leftmike/gait/tool"
-	"github.com/leftmike/gait/util"
 )
 
 type anthropicClient struct {
@@ -188,174 +187,143 @@ func (st *anthropicState) toMessageParams() ([]anthropic.MessageParam, int) {
 	return params, txtLen
 }
 
-func (mdl *anthropicModel) Generate(ctx context.Context, ast State, opts *Options) error {
+func (mdl *anthropicModel) Generate(ctx context.Context, ast State, opts *Options) ([]ToolCall,
+	error) {
+
 	st := ast.(*anthropicState)
 
-	for {
-		msgParams, txtLen := st.toMessageParams()
-		req := anthropic.MessageNewParams{
-			MaxTokens: mdl.maxTokens,
-			Messages:  msgParams,
-			Model:     mdl.model,
-			Tools:     mdl.toolParams,
+	msgParams, txtLen := st.toMessageParams()
+	req := anthropic.MessageNewParams{
+		MaxTokens: mdl.maxTokens,
+		Messages:  msgParams,
+		Model:     mdl.model,
+		Tools:     mdl.toolParams,
+	}
+	if st.systemPrompt != "" {
+		req.System = []anthropic.TextBlockParam{{Text: st.systemPrompt}}
+		txtLen += len(st.systemPrompt)
+	}
+
+	if mdl.fixedThinking {
+		req.Thinking.OfEnabled = &anthropic.ThinkingConfigEnabledParam{
+			BudgetTokens: 4096,
 		}
-		if st.systemPrompt != "" {
-			req.System = []anthropic.TextBlockParam{{Text: st.systemPrompt}}
-			txtLen += len(st.systemPrompt)
+	} else {
+		req.OutputConfig = anthropic.OutputConfigParam{
+			Effort: mdl.effort,
 		}
-
-		if mdl.fixedThinking {
-			req.Thinking.OfEnabled = &anthropic.ThinkingConfigEnabledParam{
-				BudgetTokens: 4096,
+		if mdl.includeThoughts {
+			req.Thinking.OfAdaptive = &anthropic.ThinkingConfigAdaptiveParam{
+				Display: "summarized",
 			}
-		} else {
-			req.OutputConfig = anthropic.OutputConfigParam{
-				Effort: mdl.effort,
+		} else if mdl.effort != "" {
+			req.Thinking.OfAdaptive = &anthropic.ThinkingConfigAdaptiveParam{
+				Display: "omitted",
 			}
-			if mdl.includeThoughts {
-				req.Thinking.OfAdaptive = &anthropic.ThinkingConfigAdaptiveParam{
-					Display: "summarized",
-				}
-			} else if mdl.effort != "" {
-				req.Thinking.OfAdaptive = &anthropic.ThinkingConfigAdaptiveParam{
-					Display: "omitted",
-				}
-			}
-		}
-
-		if opts.Trace {
-			fmt.Print("Trace: Anthropic Messages.NewStreaming(")
-			if opts.Verbose {
-				fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolParams), txtLen)
-			}
-			fmt.Print(") -> ")
-		}
-
-		strm := mdl.clnt.client.Messages.NewStreaming(ctx, req)
-		defer strm.Close()
-
-		var rsp anthropic.Message
-		for strm.Next() {
-			err := rsp.Accumulate(strm.Current())
-			if err != nil {
-				if opts.Trace {
-					fmt.Println("accumulate:", err)
-				}
-				return err
-			}
-		}
-
-		err := strm.Err()
-		if opts.Trace {
-			fmt.Print(err)
-			if opts.Verbose {
-				fmt.Printf(" tokens: input: %d output: %d", rsp.Usage.InputTokens,
-					rsp.Usage.OutputTokens)
-			}
-			fmt.Println()
-		}
-		if err != nil {
-			return err
-		}
-
-		st.inputTokens += rsp.Usage.InputTokens
-		st.outputTokens += rsp.Usage.OutputTokens
-		st.contextTokens = rsp.Usage.InputTokens + rsp.Usage.OutputTokens
-		st.inputCost += float64(rsp.Usage.InputTokens) / 10_000 * mdl.inputCost
-		st.outputCost += float64(rsp.Usage.OutputTokens) / 10_000 * mdl.outputCost
-
-		if rsp.StopReason == anthropic.StopReasonMaxTokens {
-			return fmt.Errorf("max tokens reached: output was truncated")
-		}
-
-		if opts.Trace {
-			if opts.Verbose {
-				fmt.Print("Trace: ContentBlocks: [")
-				for i, blk := range rsp.Content {
-					if i > 0 {
-						fmt.Print(", ")
-					}
-
-					fmt.Print(blk.Type)
-				}
-				fmt.Println("]")
-			} else {
-				fmt.Printf("Trace: %d ContentBlocks\n", len(rsp.Content))
-			}
-		}
-
-		var toolCalls []anthropic.ContentBlockUnion
-		for _, blk := range rsp.Content {
-			switch blk.Type {
-			case "text":
-				st.steps = append(st.steps, anthropicStep{
-					typ:     ModelResponseStep,
-					content: blk.Text,
-				})
-
-			case "thinking":
-				st.steps = append(st.steps, anthropicStep{
-					typ:       ThinkingStep,
-					content:   blk.Thinking,
-					signature: blk.Signature,
-				})
-
-			case "tool_use":
-				toolCalls = append(toolCalls, blk)
-				st.steps = append(st.steps, anthropicStep{
-					typ:   ToolCallStep,
-					name:  blk.Name,
-					id:    blk.ID,
-					input: blk.Input,
-				})
-
-			default:
-				// "redacted_thinking", "server_tool_use", "web_search_tool_result"
-				if opts.Trace {
-					fmt.Printf("Trace: unexpected ContentBlock.Type: %s\n", blk.Type)
-				} else if opts.Verbose {
-					fmt.Printf("[%s]\n", blk.Type)
-				}
-			}
-		}
-
-		if len(toolCalls) == 0 {
-			break
-		}
-
-		for _, blk := range toolCalls {
-			if blk.Type != "tool_use" {
-				panic(fmt.Sprintf("unexpected block type in tool calls: %s", blk.Type))
-			}
-
-			if opts.Trace {
-				fmt.Printf("Trace: calling %s(%s)", blk.Name, blk.Input)
-				if opts.Verbose {
-					fmt.Printf(" id: %s", blk.ID)
-				}
-				fmt.Println()
-			}
-
-			out, err := tool.CallTool(ctx, mdl.tools, blk.Name, []byte(blk.Input))
-			if opts.Trace {
-				fmt.Printf("Trace: results from %s() -> (%s, ", blk.Name, util.Lines(out, 1, 160))
-				fmt.Print(err)
-				fmt.Println(")")
-			}
-			if err != nil {
-				out = fmt.Sprintf("error: %s", err)
-			}
-			st.steps = append(st.steps, anthropicStep{
-				typ:     ToolOutputStep,
-				name:    blk.Name,
-				id:      blk.ID,
-				content: out,
-				isError: err != nil,
-			})
 		}
 	}
 
-	return nil
+	if opts.Trace {
+		fmt.Print("Trace: Anthropic Messages.NewStreaming(")
+		if opts.Verbose {
+			fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolParams), txtLen)
+		}
+		fmt.Print(") -> ")
+	}
+
+	strm := mdl.clnt.client.Messages.NewStreaming(ctx, req)
+	defer strm.Close()
+
+	var rsp anthropic.Message
+	for strm.Next() {
+		err := rsp.Accumulate(strm.Current())
+		if err != nil {
+			if opts.Trace {
+				fmt.Println("accumulate:", err)
+			}
+			return nil, err
+		}
+	}
+
+	err := strm.Err()
+	if opts.Trace {
+		fmt.Print(err)
+		if opts.Verbose {
+			fmt.Printf(" tokens: input: %d output: %d", rsp.Usage.InputTokens,
+				rsp.Usage.OutputTokens)
+		}
+		fmt.Println()
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	st.inputTokens += rsp.Usage.InputTokens
+	st.outputTokens += rsp.Usage.OutputTokens
+	st.contextTokens = rsp.Usage.InputTokens + rsp.Usage.OutputTokens
+	st.inputCost += float64(rsp.Usage.InputTokens) / 10_000 * mdl.inputCost
+	st.outputCost += float64(rsp.Usage.OutputTokens) / 10_000 * mdl.outputCost
+
+	if rsp.StopReason == anthropic.StopReasonMaxTokens {
+		return nil, fmt.Errorf("max tokens reached: output was truncated")
+	}
+
+	if opts.Trace {
+		if opts.Verbose {
+			fmt.Print("Trace: ContentBlocks: [")
+			for i, blk := range rsp.Content {
+				if i > 0 {
+					fmt.Print(", ")
+				}
+
+				fmt.Print(blk.Type)
+			}
+			fmt.Println("]")
+		} else {
+			fmt.Printf("Trace: %d ContentBlocks\n", len(rsp.Content))
+		}
+	}
+
+	var toolCalls []ToolCall
+	for _, blk := range rsp.Content {
+		switch blk.Type {
+		case "text":
+			st.steps = append(st.steps, anthropicStep{
+				typ:     ModelResponseStep,
+				content: blk.Text,
+			})
+
+		case "thinking":
+			st.steps = append(st.steps, anthropicStep{
+				typ:       ThinkingStep,
+				content:   blk.Thinking,
+				signature: blk.Signature,
+			})
+
+		case "tool_use":
+			st.steps = append(st.steps, anthropicStep{
+				typ:   ToolCallStep,
+				name:  blk.Name,
+				id:    blk.ID,
+				input: blk.Input,
+			})
+			toolCalls = append(toolCalls, ToolCall{
+				Name:  blk.Name,
+				ID:    blk.ID,
+				Input: blk.Input,
+			})
+
+		default:
+			// "redacted_thinking", "server_tool_use", "web_search_tool_result"
+			if opts.Trace {
+				fmt.Printf("Trace: unexpected ContentBlock.Type: %s\n", blk.Type)
+			} else if opts.Verbose {
+				fmt.Printf("[%s]\n", blk.Type)
+			}
+		}
+	}
+
+	return toolCalls, nil
 }
 
 func toAnthropicInputSchema(scm map[string]any) anthropic.ToolInputSchemaParam {
@@ -402,6 +370,16 @@ func (st *anthropicState) Prompt(s string) {
 	})
 }
 
+func (st *anthropicState) ToolOutput(name, id, out string, isError bool) {
+	st.steps = append(st.steps, anthropicStep{
+		typ:     ToolOutputStep,
+		name:    name,
+		id:      id,
+		content: out,
+		isError: isError,
+	})
+}
+
 func (st *anthropicState) Len() int {
 	return len(st.steps)
 }
@@ -412,7 +390,9 @@ func (st *anthropicState) Step(n int) Step {
 		Type:    step.typ,
 		Content: step.content,
 		Name:    step.name,
+		ID:      step.id,
 		Input:   step.input,
+		IsError: step.isError,
 	}
 }
 

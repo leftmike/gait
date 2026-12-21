@@ -12,7 +12,6 @@ import (
 
 	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/tool"
-	"github.com/leftmike/gait/util"
 )
 
 type ollamaClient struct {
@@ -191,114 +190,90 @@ func (st *chatAPIState) toOllamaMessages() ([]ollama.Message, int) {
 	return msgs, txtLen
 }
 
-func (mdl *ollamaModel) Generate(ctx context.Context, ast State, opts *Options) error {
+func (mdl *ollamaModel) Generate(ctx context.Context, ast State, opts *Options) ([]ToolCall,
+	error) {
+
 	st := ast.(*chatAPIState)
 
-	for {
-		msgs, txtLen := st.toOllamaMessages()
+	msgs, txtLen := st.toOllamaMessages()
 
-		numCtx := (txtLen/4 + mdl.numPredict) * 6 / 5
-		if numCtx < 4096 {
-			numCtx = 4096
-		}
-
-		var stream bool
-		req := &ollama.ChatRequest{
-			Model:    mdl.model,
-			Messages: msgs,
-			Tools:    mdl.toolDefs,
-			Stream:   &stream,
-			Think:    mdl.think,
-			Options: map[string]any{
-				"num_predict": mdl.numPredict,
-				"num_ctx":     numCtx,
-			},
-		}
-
-		if opts.Trace {
-			fmt.Print("Trace: ollama Chat(")
-			if opts.Verbose {
-				fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolDefs), txtLen)
-			}
-			fmt.Print(") -> ")
-		}
-
-		var toolCalls []ollama.ToolCall
-		err := mdl.clnt.client.Chat(ctx, req, func(rsp ollama.ChatResponse) error {
-			st.inputTokens += int64(rsp.PromptEvalCount)
-			st.outputTokens += int64(rsp.EvalCount)
-			st.contextTokens = int64(rsp.PromptEvalCount) + int64(rsp.EvalCount)
-
-			if rsp.DoneReason == "length" {
-				return fmt.Errorf("max tokens reached: output was truncated")
-			}
-
-			if rsp.Message.Thinking != "" {
-				st.steps = append(st.steps, chatAPIStep{
-					typ:     ThinkingStep,
-					content: rsp.Message.Thinking,
-				})
-			}
-
-			if rsp.Message.Content != "" {
-				st.steps = append(st.steps, chatAPIStep{
-					typ:     ModelResponseStep,
-					content: rsp.Message.Content,
-				})
-			}
-
-			for _, tc := range rsp.Message.ToolCalls {
-				args, err := json.Marshal(tc.Function.Arguments)
-				if err != nil {
-					return err
-				}
-				st.steps = append(st.steps, chatAPIStep{
-					typ:   ToolCallStep,
-					name:  tc.Function.Name,
-					input: string(args),
-				})
-				toolCalls = append(toolCalls, tc)
-			}
-
-			return nil
-		})
-		if opts.Trace {
-			fmt.Print(err)
-			fmt.Println()
-		}
-		if err != nil {
-			return err
-		}
-
-		if len(toolCalls) == 0 {
-			break
-		}
-
-		for _, tc := range toolCalls {
-			args, _ := json.Marshal(tc.Function.Arguments)
-			if opts.Trace {
-				fmt.Printf("Trace: calling %s(%s)\n", tc.Function.Name, args)
-			}
-
-			out, err := tool.CallTool(ctx, mdl.tools, tc.Function.Name, args)
-			if opts.Trace {
-				fmt.Printf("Trace: results from %s() -> (%s, ", tc.Function.Name,
-					util.Lines(out, 1, 160))
-				fmt.Print(err)
-				fmt.Println(")")
-			}
-			if err != nil {
-				out = fmt.Sprintf("error: %s", err)
-			}
-			st.steps = append(st.steps, chatAPIStep{
-				typ:     ToolOutputStep,
-				name:    tc.Function.Name,
-				content: out,
-			})
-		}
+	numCtx := (txtLen/4 + mdl.numPredict) * 6 / 5
+	if numCtx < 4096 {
+		numCtx = 4096
 	}
 
-	return nil
+	var stream bool
+	req := &ollama.ChatRequest{
+		Model:    mdl.model,
+		Messages: msgs,
+		Tools:    mdl.toolDefs,
+		Stream:   &stream,
+		Think:    mdl.think,
+		Options: map[string]any{
+			"num_predict": mdl.numPredict,
+			"num_ctx":     numCtx,
+		},
+	}
+
+	if opts.Trace {
+		fmt.Print("Trace: ollama Chat(")
+		if opts.Verbose {
+			fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolDefs), txtLen)
+		}
+		fmt.Print(") -> ")
+	}
+
+	var toolCalls []ToolCall
+	err := mdl.clnt.client.Chat(ctx, req, func(rsp ollama.ChatResponse) error {
+		st.inputTokens += int64(rsp.PromptEvalCount)
+		st.outputTokens += int64(rsp.EvalCount)
+		st.contextTokens = int64(rsp.PromptEvalCount) + int64(rsp.EvalCount)
+
+		if rsp.DoneReason == "length" {
+			return fmt.Errorf("max tokens reached: output was truncated")
+		}
+
+		if rsp.Message.Thinking != "" {
+			st.steps = append(st.steps, chatAPIStep{
+				typ:     ThinkingStep,
+				content: rsp.Message.Thinking,
+			})
+		}
+
+		if rsp.Message.Content != "" {
+			st.steps = append(st.steps, chatAPIStep{
+				typ:     ModelResponseStep,
+				content: rsp.Message.Content,
+			})
+		}
+
+		for _, tc := range rsp.Message.ToolCalls {
+			args, err := json.Marshal(tc.Function.Arguments)
+			if err != nil {
+				return err
+			}
+			st.steps = append(st.steps, chatAPIStep{
+				typ:   ToolCallStep,
+				name:  tc.Function.Name,
+				input: string(args),
+			})
+			toolCalls = append(toolCalls, ToolCall{
+				Name:  tc.Function.Name,
+				Input: args,
+			})
+		}
+
+		return nil
+	})
+	if opts.Trace {
+		fmt.Print(err)
+		fmt.Println()
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	return toolCalls, nil
 }
 
 func toOllamaTools(tools map[string]tool.Tool) (ollama.Tools, error) {

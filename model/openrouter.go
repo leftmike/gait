@@ -15,7 +15,6 @@ import (
 	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/llmreg"
 	"github.com/leftmike/gait/tool"
-	"github.com/leftmike/gait/util"
 )
 
 type openRouterClient struct {
@@ -146,153 +145,129 @@ func (clnt *openRouterClient) NewState() State {
 	return &openRouterState{}
 }
 
-func (mdl *openRouterModel) Generate(ctx context.Context, ast State, opts *Options) error {
+func (mdl *openRouterModel) Generate(ctx context.Context, ast State, opts *Options) ([]ToolCall,
+	error) {
+
 	st := ast.(*openRouterState)
 
-	for {
-		msgs, txtLen := st.toMessages()
+	msgs, txtLen := st.toMessages()
 
-		if opts.Trace {
-			fmt.Print("Trace: OpenRouter Chat.Send(")
-			if opts.Verbose {
-				fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolParams), txtLen)
-			}
-			fmt.Print(") -> ")
+	if opts.Trace {
+		fmt.Print("Trace: OpenRouter Chat.Send(")
+		if opts.Verbose {
+			fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolParams), txtLen)
 		}
+		fmt.Print(") -> ")
+	}
 
-		model := mdl.model
-		req := components.ChatRequest{
-			Model:    &model,
-			Messages: msgs,
+	model := mdl.model
+	req := components.ChatRequest{
+		Model:    &model,
+		Messages: msgs,
+	}
+	if len(mdl.toolParams) > 0 {
+		req.Tools = mdl.toolParams
+	}
+	if mdl.maxTokens > 0 {
+		req.MaxCompletionTokens = optionalnullable.From(&mdl.maxTokens)
+	}
+	if mdl.effort != nil {
+		req.ReasoningEffort = optionalnullable.From(mdl.effort)
+	}
+	if mdl.includeThoughts {
+		summary := components.ChatReasoningSummaryVerbosityEnumConcise
+		if opts.Verbose {
+			summary = components.ChatReasoningSummaryVerbosityEnumDetailed
 		}
-		if len(mdl.toolParams) > 0 {
-			req.Tools = mdl.toolParams
-		}
-		if mdl.maxTokens > 0 {
-			req.MaxCompletionTokens = optionalnullable.From(&mdl.maxTokens)
-		}
-		if mdl.effort != nil {
-			req.ReasoningEffort = optionalnullable.From(mdl.effort)
-		}
-		if mdl.includeThoughts {
-			summary := components.ChatReasoningSummaryVerbosityEnumConcise
-			if opts.Verbose {
-				summary = components.ChatReasoningSummaryVerbosityEnumDetailed
-			}
-			req.Reasoning = &components.ChatRequestReasoning{
-				Summary: optionalnullable.From(&summary),
-			}
-		}
-
-		res, err := mdl.clnt.client.Chat.Send(ctx, req, nil)
-		if opts.Trace {
-			fmt.Print(err)
-		}
-		if err != nil {
-			if opts.Trace {
-				fmt.Println()
-			}
-			return err
-		}
-
-		rsp := res.ChatResult
-		if rsp == nil {
-			if opts.Trace {
-				fmt.Println()
-			}
-			return fmt.Errorf("openrouter: no chat result returned")
-		}
-
-		if rsp.Usage != nil {
-			st.inputTokens += rsp.Usage.PromptTokens
-			st.outputTokens += rsp.Usage.CompletionTokens
-			st.contextTokens = rsp.Usage.PromptTokens + rsp.Usage.CompletionTokens
-			st.inputCost += float64(rsp.Usage.PromptTokens) / 10_000 * mdl.inputCost
-			st.outputCost += float64(rsp.Usage.CompletionTokens) / 10_000 * mdl.outputCost
-		}
-		if opts.Trace {
-			if opts.Verbose && rsp.Usage != nil {
-				fmt.Printf(" tokens: input: %d output: %d total: %d", rsp.Usage.PromptTokens,
-					rsp.Usage.CompletionTokens, rsp.Usage.TotalTokens)
-			}
-			fmt.Println()
-		}
-
-		if len(rsp.Choices) == 0 {
-			return fmt.Errorf("openrouter: no choices returned")
-		}
-		choice := rsp.Choices[0]
-		if choice.FinishReason != nil &&
-			*choice.FinishReason == components.ChatFinishReasonEnumLength {
-
-			return fmt.Errorf("max tokens reached: output was truncated")
-		}
-		msg := choice.Message
-
-		var reasoningText string
-		if mdl.includeThoughts {
-			if reasoning, ok := msg.Reasoning.Get(); ok && reasoning != nil {
-				reasoningText = *reasoning
-			}
-		}
-		if reasoningText != "" || len(msg.ReasoningDetails) > 0 {
-			st.steps = append(st.steps, openRouterStep{
-				typ:       ThinkingStep,
-				content:   reasoningText,
-				reasoning: msg.ReasoningDetails,
-			})
-		}
-
-		if content, ok := msg.Content.Get(); ok && content != nil && content.Str != nil &&
-			*content.Str != "" {
-
-			st.steps = append(st.steps, openRouterStep{
-				typ:     ModelResponseStep,
-				content: *content.Str,
-			})
-		}
-
-		var toolCalls []components.ChatToolCall
-		for _, tc := range msg.ToolCalls {
-			st.steps = append(st.steps, openRouterStep{
-				typ:   ToolCallStep,
-				name:  tc.Function.Name,
-				id:    tc.ID,
-				input: tc.Function.Arguments,
-			})
-			toolCalls = append(toolCalls, tc)
-		}
-
-		if len(toolCalls) == 0 {
-			break
-		}
-
-		for _, tc := range toolCalls {
-			if opts.Trace {
-				fmt.Printf("Trace: calling %s(%s)\n", tc.Function.Name, tc.Function.Arguments)
-			}
-
-			out, err := tool.CallTool(ctx, mdl.tools, tc.Function.Name,
-				[]byte(tc.Function.Arguments))
-			if opts.Trace {
-				fmt.Printf("Trace: results from %s() -> (%s, ", tc.Function.Name,
-					util.Lines(out, 1, 160))
-				fmt.Print(err)
-				fmt.Println(")")
-			}
-			if err != nil {
-				out = fmt.Sprintf("error: %s", err)
-			}
-			st.steps = append(st.steps, openRouterStep{
-				typ:     ToolOutputStep,
-				name:    tc.Function.Name,
-				id:      tc.ID,
-				content: out,
-			})
+		req.Reasoning = &components.ChatRequestReasoning{
+			Summary: optionalnullable.From(&summary),
 		}
 	}
 
-	return nil
+	res, err := mdl.clnt.client.Chat.Send(ctx, req, nil)
+	if opts.Trace {
+		fmt.Print(err)
+	}
+	if err != nil {
+		if opts.Trace {
+			fmt.Println()
+		}
+		return nil, err
+	}
+
+	rsp := res.ChatResult
+	if rsp == nil {
+		if opts.Trace {
+			fmt.Println()
+		}
+		return nil, fmt.Errorf("openrouter: no chat result returned")
+	}
+
+	if rsp.Usage != nil {
+		st.inputTokens += rsp.Usage.PromptTokens
+		st.outputTokens += rsp.Usage.CompletionTokens
+		st.contextTokens = rsp.Usage.PromptTokens + rsp.Usage.CompletionTokens
+		st.inputCost += float64(rsp.Usage.PromptTokens) / 10_000 * mdl.inputCost
+		st.outputCost += float64(rsp.Usage.CompletionTokens) / 10_000 * mdl.outputCost
+	}
+	if opts.Trace {
+		if opts.Verbose && rsp.Usage != nil {
+			fmt.Printf(" tokens: input: %d output: %d total: %d", rsp.Usage.PromptTokens,
+				rsp.Usage.CompletionTokens, rsp.Usage.TotalTokens)
+		}
+		fmt.Println()
+	}
+
+	if len(rsp.Choices) == 0 {
+		return nil, fmt.Errorf("openrouter: no choices returned")
+	}
+	choice := rsp.Choices[0]
+	if choice.FinishReason != nil &&
+		*choice.FinishReason == components.ChatFinishReasonEnumLength {
+
+		return nil, fmt.Errorf("max tokens reached: output was truncated")
+	}
+	msg := choice.Message
+
+	var reasoningText string
+	if mdl.includeThoughts {
+		if reasoning, ok := msg.Reasoning.Get(); ok && reasoning != nil {
+			reasoningText = *reasoning
+		}
+	}
+	if reasoningText != "" || len(msg.ReasoningDetails) > 0 {
+		st.steps = append(st.steps, openRouterStep{
+			typ:       ThinkingStep,
+			content:   reasoningText,
+			reasoning: msg.ReasoningDetails,
+		})
+	}
+
+	if content, ok := msg.Content.Get(); ok && content != nil && content.Str != nil &&
+		*content.Str != "" {
+
+		st.steps = append(st.steps, openRouterStep{
+			typ:     ModelResponseStep,
+			content: *content.Str,
+		})
+	}
+
+	var toolCalls []ToolCall
+	for _, tc := range msg.ToolCalls {
+		st.steps = append(st.steps, openRouterStep{
+			typ:   ToolCallStep,
+			name:  tc.Function.Name,
+			id:    tc.ID,
+			input: tc.Function.Arguments,
+		})
+		toolCalls = append(toolCalls, ToolCall{
+			Name:  tc.Function.Name,
+			ID:    tc.ID,
+			Input: []byte(tc.Function.Arguments),
+		})
+	}
+
+	return toolCalls, nil
 }
 
 func toOpenRouterTools(tools map[string]tool.Tool) []components.ChatFunctionTool {
@@ -326,6 +301,15 @@ func (st *openRouterState) Prompt(s string) {
 	st.steps = append(st.steps, openRouterStep{
 		typ:     PromptStep,
 		content: s,
+	})
+}
+
+func (st *openRouterState) ToolOutput(name, id, out string, isError bool) {
+	st.steps = append(st.steps, openRouterStep{
+		typ:     ToolOutputStep,
+		name:    name,
+		id:      id,
+		content: out,
 	})
 }
 

@@ -10,6 +10,8 @@ To Do:
 - fix slash commands
 - transcript.jsonl
 - skills as slash commands
+- trace: add ID and IsError to step output
+- refactor chatapi, huggingface, ollama, and openrouter to share more code if possible
 
 - Slash commands
 -- /export: export the current conversation to a file or clipboard

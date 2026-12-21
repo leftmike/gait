@@ -15,7 +15,6 @@ import (
 	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/llmreg"
 	"github.com/leftmike/gait/tool"
-	"github.com/leftmike/gait/util"
 )
 
 type openAIClient struct {
@@ -141,7 +140,9 @@ func (clnt *openAIClient) NewState() State {
 	return &openAIState{}
 }
 
-func (mdl *openAIModel) Generate(ctx context.Context, ast State, opts *Options) error {
+func (mdl *openAIModel) Generate(ctx context.Context, ast State, opts *Options) ([]ToolCall,
+	error) {
+
 	st := ast.(*openAIState)
 
 	reasoningParam := responses.ReasoningParam{
@@ -158,162 +159,137 @@ func (mdl *openAIModel) Generate(ctx context.Context, ast State, opts *Options) 
 		include = []responses.ResponseIncludable{"reasoning.encrypted_content"}
 	}
 
-	for {
-		lst, txtLen := st.toInputItemList()
+	lst, txtLen := st.toInputItemList()
 
-		if opts.Trace {
-			fmt.Print("Trace: OpenAI Responses.New(")
-			if opts.Verbose {
-				fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolParams), txtLen)
-			}
-			fmt.Print(") -> ")
+	if opts.Trace {
+		fmt.Print("Trace: OpenAI Responses.New(")
+		if opts.Verbose {
+			fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolParams), txtLen)
 		}
+		fmt.Print(") -> ")
+	}
 
-		rspParams := responses.ResponseNewParams{
-			Model: mdl.model,
-			Tools: mdl.toolParams,
-			Input: responses.ResponseNewParamsInputUnion{
-				OfInputItemList: lst,
-			},
-			Reasoning: reasoningParam,
-			Include:   include,
+	rspParams := responses.ResponseNewParams{
+		Model: mdl.model,
+		Tools: mdl.toolParams,
+		Input: responses.ResponseNewParamsInputUnion{
+			OfInputItemList: lst,
+		},
+		Reasoning: reasoningParam,
+		Include:   include,
+	}
+	if mdl.maxOutputTokens > 0 {
+		rspParams.MaxOutputTokens = openai.Int(mdl.maxOutputTokens)
+	}
+
+	rsp, err := mdl.clnt.client.Responses.New(ctx, rspParams)
+	if opts.Trace {
+		fmt.Print(err)
+		if opts.Verbose && rsp != nil {
+			fmt.Printf(" tokens: input: %d output: %d total: %d", rsp.Usage.InputTokens,
+				rsp.Usage.OutputTokens, rsp.Usage.TotalTokens)
 		}
-		if mdl.maxOutputTokens > 0 {
-			rspParams.MaxOutputTokens = openai.Int(mdl.maxOutputTokens)
-		}
+		fmt.Println()
+	}
+	if err != nil {
+		return nil, err
+	}
 
-		rsp, err := mdl.clnt.client.Responses.New(ctx, rspParams)
-		if opts.Trace {
-			fmt.Print(err)
-			if opts.Verbose && rsp != nil {
-				fmt.Printf(" tokens: input: %d output: %d total: %d", rsp.Usage.InputTokens,
-					rsp.Usage.OutputTokens, rsp.Usage.TotalTokens)
-			}
-			fmt.Println()
-		}
-		if err != nil {
-			return err
-		}
+	st.inputTokens += rsp.Usage.InputTokens
+	st.outputTokens += rsp.Usage.OutputTokens
+	st.contextTokens = rsp.Usage.InputTokens + rsp.Usage.OutputTokens
+	st.inputCost += float64(rsp.Usage.InputTokens) / 10_000 * mdl.inputCost
+	st.outputCost += float64(rsp.Usage.OutputTokens) / 10_000 * mdl.outputCost
 
-		st.inputTokens += rsp.Usage.InputTokens
-		st.outputTokens += rsp.Usage.OutputTokens
-		st.contextTokens = rsp.Usage.InputTokens + rsp.Usage.OutputTokens
-		st.inputCost += float64(rsp.Usage.InputTokens) / 10_000 * mdl.inputCost
-		st.outputCost += float64(rsp.Usage.OutputTokens) / 10_000 * mdl.outputCost
+	if rsp.Status == responses.ResponseStatusIncomplete {
+		return nil, fmt.Errorf("max tokens reached: output was truncated")
+	}
 
-		if rsp.Status == responses.ResponseStatusIncomplete {
-			return fmt.Errorf("max tokens reached: output was truncated")
-		}
-
-		if opts.Trace {
-			if opts.Verbose {
-				fmt.Print("Trace: ResponseItems: [")
-				for i, rspItem := range rsp.Output {
-					if i > 0 {
-						fmt.Print(", ")
-					}
-
-					switch rspItem.Type {
-					case "message":
-						fmt.Printf("message[%d]", len(rspItem.Content))
-					case "reasoning":
-						fmt.Printf("reasoning[%d, %d]", len(rspItem.Summary), len(rspItem.Content))
-					default:
-						fmt.Print(rspItem.Type)
-					}
-				}
-				fmt.Println("]")
-			} else {
-				fmt.Printf("Trace: %d ResponseItems\n", len(rsp.Output))
-			}
-		}
-
-		var toolCalls []responses.ResponseOutputItemUnion
-		for _, item := range rsp.Output {
-			switch item.Type {
-			case "message":
-				var cnt string
-				if len(item.Content) == 1 {
-					cnt = item.Content[0].Text
-				} else {
-					var buf strings.Builder
-					for _, cnt := range item.Content {
-						buf.WriteString(cnt.Text)
-					}
-					cnt = buf.String()
+	if opts.Trace {
+		if opts.Verbose {
+			fmt.Print("Trace: ResponseItems: [")
+			for i, rspItem := range rsp.Output {
+				if i > 0 {
+					fmt.Print(", ")
 				}
 
-				st.steps = append(st.steps, openAIStep{
-					typ:     ModelResponseStep,
-					content: cnt,
-				})
-
-			case "reasoning":
-				var cnt string
-				if len(item.Summary) == 1 {
-					cnt = item.Summary[0].Text
-				} else {
-					var buf strings.Builder
-					for _, smmry := range item.Summary {
-						buf.WriteString(smmry.Text)
-					}
-					cnt = buf.String()
-				}
-
-				st.steps = append(st.steps, openAIStep{
-					typ:       ThinkingStep,
-					id:        item.ID,
-					content:   cnt,
-					encrypted: item.EncryptedContent,
-				})
-
-			case "function_call":
-				st.steps = append(st.steps, openAIStep{
-					typ:   ToolCallStep,
-					name:  item.Name,
-					id:    item.CallID,
-					input: item.Arguments,
-				})
-				toolCalls = append(toolCalls, item)
-
-			default:
-				if opts.Trace {
-					fmt.Printf("Trace: unexpected ResponseItem.Type: %s\n", item.Type)
-				} else if opts.Verbose {
-					fmt.Printf("[%s]\n", item.Type)
+				switch rspItem.Type {
+				case "message":
+					fmt.Printf("message[%d]", len(rspItem.Content))
+				case "reasoning":
+					fmt.Printf("reasoning[%d, %d]", len(rspItem.Summary), len(rspItem.Content))
+				default:
+					fmt.Print(rspItem.Type)
 				}
 			}
-		}
-
-		if len(toolCalls) == 0 {
-			break
-		}
-
-		for _, item := range toolCalls {
-			if opts.Trace {
-				fmt.Printf("Trace: calling %s(%s)\n", item.Name, item.Arguments)
-			}
-
-			out, err := tool.CallTool(ctx, mdl.tools, item.Name,
-				[]byte(item.Arguments))
-			if opts.Trace {
-				fmt.Printf("Trace: results from %s() -> (%s, ", item.Name, util.Lines(out, 1, 160))
-				fmt.Print(err)
-				fmt.Println(")")
-			}
-			if err != nil {
-				out = fmt.Sprintf("error: %s", err)
-			}
-			st.steps = append(st.steps, openAIStep{
-				typ:     ToolOutputStep,
-				name:    item.Name,
-				id:      item.CallID,
-				content: out,
-			})
+			fmt.Println("]")
+		} else {
+			fmt.Printf("Trace: %d ResponseItems\n", len(rsp.Output))
 		}
 	}
 
-	return nil
+	var toolCalls []ToolCall
+	for _, item := range rsp.Output {
+		switch item.Type {
+		case "message":
+			var cnt string
+			if len(item.Content) == 1 {
+				cnt = item.Content[0].Text
+			} else {
+				var buf strings.Builder
+				for _, cnt := range item.Content {
+					buf.WriteString(cnt.Text)
+				}
+				cnt = buf.String()
+			}
+
+			st.steps = append(st.steps, openAIStep{
+				typ:     ModelResponseStep,
+				content: cnt,
+			})
+
+		case "reasoning":
+			var cnt string
+			if len(item.Summary) == 1 {
+				cnt = item.Summary[0].Text
+			} else {
+				var buf strings.Builder
+				for _, smmry := range item.Summary {
+					buf.WriteString(smmry.Text)
+				}
+				cnt = buf.String()
+			}
+
+			st.steps = append(st.steps, openAIStep{
+				typ:       ThinkingStep,
+				id:        item.ID,
+				content:   cnt,
+				encrypted: item.EncryptedContent,
+			})
+
+		case "function_call":
+			st.steps = append(st.steps, openAIStep{
+				typ:   ToolCallStep,
+				name:  item.Name,
+				id:    item.CallID,
+				input: item.Arguments,
+			})
+			toolCalls = append(toolCalls, ToolCall{
+				Name:  item.Name,
+				ID:    item.CallID,
+				Input: []byte(item.Arguments),
+			})
+
+		default:
+			if opts.Trace {
+				fmt.Printf("Trace: unexpected ResponseItem.Type: %s\n", item.Type)
+			} else if opts.Verbose {
+				fmt.Printf("[%s]\n", item.Type)
+			}
+		}
+	}
+
+	return toolCalls, nil
 }
 
 func toOpenAITools(tools map[string]tool.Tool) []responses.ToolUnionParam {
@@ -346,6 +322,15 @@ func (st *openAIState) Prompt(s string) {
 	})
 }
 
+func (st *openAIState) ToolOutput(name, id, out string, isError bool) {
+	st.steps = append(st.steps, openAIStep{
+		typ:     ToolOutputStep,
+		name:    name,
+		id:      id,
+		content: out,
+	})
+}
+
 func (st *openAIState) Len() int {
 	return len(st.steps)
 }
@@ -356,6 +341,7 @@ func (st *openAIState) Step(n int) Step {
 		Type:    step.typ,
 		Content: step.content,
 		Name:    step.name,
+		ID:      step.id,
 		Input:   json.RawMessage(step.input),
 	}
 }
