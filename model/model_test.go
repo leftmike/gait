@@ -99,7 +99,7 @@ func testSimple(t *testing.T, clnt model.Client, provider, name string,
 	n := st.Len()
 
 	ctx := context.Background()
-	err = generateLoop(ctx, mdl, st, nil, &model.Options{})
+	err = generateLoop(ctx, mdl, st, nil, model.TraceNone)
 	if err != nil {
 		t.Errorf("Generate(%s, %s) failed with %s", provider, name, err)
 	}
@@ -188,7 +188,7 @@ current_temperature tool.`)
 	n := st.Len()
 
 	ctx := context.Background()
-	err = generateLoop(ctx, mdl, st, tools, &model.Options{})
+	err = generateLoop(ctx, mdl, st, tools, model.TraceNone)
 	if err != nil {
 		t.Errorf("Generate(%s, %s) failed with %s", provider, name, err)
 	}
@@ -254,7 +254,7 @@ current_temperature and current_weather tools.`)
 	n := st.Len()
 
 	ctx := context.Background()
-	err = generateLoop(ctx, mdl, st, tools, &model.Options{})
+	err = generateLoop(ctx, mdl, st, tools, model.TraceNone)
 	if err != nil {
 		t.Errorf("Generate(%s, %s) failed with %s", provider, name, err)
 	}

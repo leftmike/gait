@@ -11,7 +11,6 @@ To Do:
 - skills as slash commands
 - enable caching in the models
 - track cache tokens
-- replace model.Options with a trace flag which is a level
 
 - Slash commands
 -- /export: export the current conversation to a file or clipboard
@@ -66,7 +65,7 @@ import (
 
 var (
 	verbose bool
-	trace   bool
+	trace   model.TraceLevel
 
 	system = `You are a coding agent. You run inside a minimal framework: one loop that sends this conversation to you, executes the tools you call, and appends their results. Nothing else is decided for you. How you approach the task, how you use your context, and so on are all yours to manage. We do not restrict how you complete the task; your goal is to complete it as efficiently and accurately as possible, giving it your best effort.
 
@@ -91,11 +90,6 @@ func interact(ag *agent.Agent, mdlCfg config.ModelConfig, ic string, skills []*s
 
 	line := liner.NewLiner()
 	defer line.Close()
-
-	opts := model.Options{
-		Verbose: verbose,
-		Trace:   trace,
-	}
 
 	ctx := context.Background()
 	for {
@@ -159,7 +153,7 @@ func interact(ag *agent.Agent, mdlCfg config.ModelConfig, ic string, skills []*s
 					}
 				}
 				return nil
-			}, &opts)
+			}, trace)
 
 		if err != nil {
 			return err
@@ -174,8 +168,8 @@ func main() {
 
 	fs.BoolVar(&verbose, "verbose", false, "verbose output")
 	fs.BoolVar(&verbose, "v", false, "verbose output")
-	fs.BoolVar(&trace, "trace", false, "trace model interaction")
-	fs.BoolVar(&trace, "t", false, "trace model interaction")
+	fs.Var(&trace, "trace", "trace model interaction (level 0-2)")
+	fs.Var(&trace, "t", "trace model interaction (level 0-2)")
 
 	agntCfg, cfg, err := config.ParseFlags(fs, os.Args[1:])
 	if err != nil {

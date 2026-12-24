@@ -191,7 +191,7 @@ func (st *chatAPIState) toOllamaMessages() ([]ollama.Message, int) {
 	return msgs, txtLen
 }
 
-func (mdl *ollamaModel) Generate(ctx context.Context, ast State, opts *Options) ([]ToolCall,
+func (mdl *ollamaModel) Generate(ctx context.Context, ast State, trace TraceLevel) ([]ToolCall,
 	error) {
 
 	st := ast.(*chatAPIState)
@@ -216,9 +216,9 @@ func (mdl *ollamaModel) Generate(ctx context.Context, ast State, opts *Options) 
 		},
 	}
 
-	if opts.Trace {
+	if trace >= TraceOn {
 		fmt.Print("Trace: ollama Chat(")
-		if opts.Verbose {
+		if trace >= TraceVerbose {
 			fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolDefs), txtLen)
 		}
 		fmt.Print(") -> ")
@@ -269,9 +269,9 @@ func (mdl *ollamaModel) Generate(ctx context.Context, ast State, opts *Options) 
 
 		return nil
 	})
-	if opts.Trace {
+	if trace >= TraceOn {
 		fmt.Print(err)
-		if opts.Verbose {
+		if trace >= TraceVerbose {
 			fmt.Printf(" tokens: input: %d output: %d total: %d", inputTokens, outputTokens,
 				inputTokens+outputTokens)
 		}

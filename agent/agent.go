@@ -72,13 +72,13 @@ func NewAgent(clntCfg *config.ClientConfig, mdlCfg config.ModelConfig, system st
 }
 
 func (ag *Agent) Generate(ctx context.Context, prompt string, stpfn func(stp model.Step) error,
-	opts *model.Options) error {
+	trace model.TraceLevel) error {
 
 	ag.st.Prompt(prompt)
 	n := ag.st.Len()
 
 	for {
-		toolCalls, err := ag.mdl.Generate(ctx, ag.st, opts)
+		toolCalls, err := ag.mdl.Generate(ctx, ag.st, trace)
 		if err != nil {
 			return err
 		}
@@ -95,16 +95,16 @@ func (ag *Agent) Generate(ctx context.Context, prompt string, stpfn func(stp mod
 		}
 
 		for _, tc := range toolCalls {
-			if opts.Trace {
+			if trace >= model.TraceOn {
 				fmt.Printf("Trace: calling %s(%s)", tc.Name, string(tc.Input))
-				if opts.Verbose && tc.ID != "" {
+				if trace >= model.TraceVerbose && tc.ID != "" {
 					fmt.Printf(" id: %s", tc.ID)
 				}
 				fmt.Println()
 			}
 
 			out, err := tool.CallTool(ctx, ag.tools, tc.Name, tc.Input)
-			if opts.Trace {
+			if trace >= model.TraceOn {
 				fmt.Printf("Trace: results from %s() -> (%s, ", tc.Name, util.Lines(out, 1, 160))
 				fmt.Print(err)
 				fmt.Println(")")

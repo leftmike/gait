@@ -187,7 +187,7 @@ func (st *anthropicState) toMessageParams() ([]anthropic.MessageParam, int) {
 	return params, txtLen
 }
 
-func (mdl *anthropicModel) Generate(ctx context.Context, ast State, opts *Options) ([]ToolCall,
+func (mdl *anthropicModel) Generate(ctx context.Context, ast State, trace TraceLevel) ([]ToolCall,
 	error) {
 
 	st := ast.(*anthropicState)
@@ -223,9 +223,9 @@ func (mdl *anthropicModel) Generate(ctx context.Context, ast State, opts *Option
 		}
 	}
 
-	if opts.Trace {
+	if trace >= TraceOn {
 		fmt.Print("Trace: Anthropic Messages.NewStreaming(")
-		if opts.Verbose {
+		if trace >= TraceVerbose {
 			fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolParams), txtLen)
 		}
 		fmt.Print(") -> ")
@@ -238,7 +238,7 @@ func (mdl *anthropicModel) Generate(ctx context.Context, ast State, opts *Option
 	for strm.Next() {
 		err := rsp.Accumulate(strm.Current())
 		if err != nil {
-			if opts.Trace {
+			if trace >= TraceOn {
 				fmt.Println("accumulate:", err)
 			}
 			return nil, err
@@ -246,9 +246,9 @@ func (mdl *anthropicModel) Generate(ctx context.Context, ast State, opts *Option
 	}
 
 	err := strm.Err()
-	if opts.Trace {
+	if trace >= TraceOn {
 		fmt.Print(err)
-		if opts.Verbose {
+		if trace >= TraceVerbose {
 			fmt.Printf(" tokens: input: %d output: %d", rsp.Usage.InputTokens,
 				rsp.Usage.OutputTokens)
 		}
@@ -268,8 +268,8 @@ func (mdl *anthropicModel) Generate(ctx context.Context, ast State, opts *Option
 		return nil, fmt.Errorf("max tokens reached: output was truncated")
 	}
 
-	if opts.Trace {
-		if opts.Verbose {
+	if trace >= TraceOn {
+		if trace >= TraceVerbose {
 			fmt.Print("Trace: ContentBlocks: [")
 			for i, blk := range rsp.Content {
 				if i > 0 {
@@ -315,10 +315,8 @@ func (mdl *anthropicModel) Generate(ctx context.Context, ast State, opts *Option
 
 		default:
 			// "redacted_thinking", "server_tool_use", "web_search_tool_result"
-			if opts.Trace {
+			if trace >= TraceOn {
 				fmt.Printf("Trace: unexpected ContentBlock.Type: %s\n", blk.Type)
-			} else if opts.Verbose {
-				fmt.Printf("[%s]\n", blk.Type)
 			}
 		}
 	}

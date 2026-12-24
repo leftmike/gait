@@ -248,7 +248,7 @@ func (st *googleState) toContents() ([]*genai.Content, int) {
 	return cnts, txtLen
 }
 
-func (mdl *googleModel) Generate(ctx context.Context, ast State, opts *Options) ([]ToolCall,
+func (mdl *googleModel) Generate(ctx context.Context, ast State, trace TraceLevel) ([]ToolCall,
 	error) {
 
 	st := ast.(*googleState)
@@ -277,9 +277,9 @@ func (mdl *googleModel) Generate(ctx context.Context, ast State, opts *Options) 
 	cnts, txtLen := st.toContents()
 	txtLen += len(st.systemPrompt)
 
-	if opts.Trace {
+	if trace >= TraceOn {
 		fmt.Print("Trace: Google GenerateContent(")
-		if opts.Verbose {
+		if trace >= TraceVerbose {
 			fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.funcDecls), txtLen)
 		}
 		fmt.Print(") -> ")
@@ -287,9 +287,9 @@ func (mdl *googleModel) Generate(ctx context.Context, ast State, opts *Options) 
 
 	rsp, err := mdl.clnt.client.Models.GenerateContent(ctx, mdl.model, cnts, &gccfg)
 
-	if opts.Trace {
+	if trace >= TraceOn {
 		fmt.Print(err)
-		if opts.Verbose {
+		if trace >= TraceVerbose {
 			md := rsp.UsageMetadata
 			fmt.Printf(" tokens: input: %d output: %d total %d", md.PromptTokenCount,
 				md.CandidatesTokenCount, md.TotalTokenCount)
@@ -307,8 +307,8 @@ func (mdl *googleModel) Generate(ctx context.Context, ast State, opts *Options) 
 	st.inputCost += float64(rsp.UsageMetadata.PromptTokenCount) / 10_000 * mdl.inputCost
 	st.outputCost += float64(rsp.UsageMetadata.CandidatesTokenCount) / 10_000 * mdl.outputCost
 
-	if opts.Trace {
-		if opts.Verbose {
+	if trace >= TraceOn {
+		if trace >= TraceVerbose {
 			fmt.Print("Trace: Parts: [")
 		}
 
@@ -316,7 +316,7 @@ func (mdl *googleModel) Generate(ctx context.Context, ast State, opts *Options) 
 		var needComma bool
 		for _, cnd := range rsp.Candidates {
 			for _, prt := range cnd.Content.Parts {
-				if opts.Verbose {
+				if trace >= TraceVerbose {
 					if needComma {
 						fmt.Print(", ")
 					} else {
@@ -330,7 +330,7 @@ func (mdl *googleModel) Generate(ctx context.Context, ast State, opts *Options) 
 			}
 		}
 
-		if opts.Verbose {
+		if trace >= TraceVerbose {
 			fmt.Println("]")
 		} else {
 			fmt.Printf("Trace: %d Parts\n", cnt)
@@ -374,10 +374,8 @@ func (mdl *googleModel) Generate(ctx context.Context, ast State, opts *Options) 
 					Input: buf,
 				})
 			} else {
-				if opts.Trace {
+				if trace >= TraceOn {
 					fmt.Printf("Trace: unexpected Part: %s\n", partType(prt))
-				} else if opts.Verbose {
-					fmt.Printf("[%s]\n", partType(prt))
 				}
 			}
 		}

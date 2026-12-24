@@ -141,7 +141,7 @@ func (clnt *openAIClient) NewState() State {
 	return &openAIState{}
 }
 
-func (mdl *openAIModel) Generate(ctx context.Context, ast State, opts *Options) ([]ToolCall,
+func (mdl *openAIModel) Generate(ctx context.Context, ast State, trace TraceLevel) ([]ToolCall,
 	error) {
 
 	st := ast.(*openAIState)
@@ -152,7 +152,7 @@ func (mdl *openAIModel) Generate(ctx context.Context, ast State, opts *Options) 
 
 	var include []responses.ResponseIncludable
 	if mdl.includeThoughts {
-		if opts.Verbose {
+		if trace >= TraceVerbose {
 			reasoningParam.Summary = "detailed"
 		} else {
 			reasoningParam.Summary = "concise"
@@ -162,9 +162,9 @@ func (mdl *openAIModel) Generate(ctx context.Context, ast State, opts *Options) 
 
 	lst, txtLen := st.toInputItemList()
 
-	if opts.Trace {
+	if trace >= TraceOn {
 		fmt.Print("Trace: OpenAI Responses.New(")
-		if opts.Verbose {
+		if trace >= TraceVerbose {
 			fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolParams), txtLen)
 		}
 		fmt.Print(") -> ")
@@ -184,9 +184,9 @@ func (mdl *openAIModel) Generate(ctx context.Context, ast State, opts *Options) 
 	}
 
 	rsp, err := mdl.clnt.client.Responses.New(ctx, rspParams)
-	if opts.Trace {
+	if trace >= TraceOn {
 		fmt.Print(err)
-		if opts.Verbose && rsp != nil {
+		if trace >= TraceVerbose && rsp != nil {
 			fmt.Printf(" tokens: input: %d output: %d total: %d", rsp.Usage.InputTokens,
 				rsp.Usage.OutputTokens, rsp.Usage.TotalTokens)
 		}
@@ -206,8 +206,8 @@ func (mdl *openAIModel) Generate(ctx context.Context, ast State, opts *Options) 
 		return nil, fmt.Errorf("max tokens reached: output was truncated")
 	}
 
-	if opts.Trace {
-		if opts.Verbose {
+	if trace >= TraceOn {
+		if trace >= TraceVerbose {
 			fmt.Print("Trace: ResponseItems: [")
 			for i, rspItem := range rsp.Output {
 				if i > 0 {
@@ -282,10 +282,8 @@ func (mdl *openAIModel) Generate(ctx context.Context, ast State, opts *Options) 
 			})
 
 		default:
-			if opts.Trace {
+			if trace >= TraceOn {
 				fmt.Printf("Trace: unexpected ResponseItem.Type: %s\n", item.Type)
-			} else if opts.Verbose {
-				fmt.Printf("[%s]\n", item.Type)
 			}
 		}
 	}

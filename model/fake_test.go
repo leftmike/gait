@@ -183,10 +183,10 @@ func newFakeLlamaCpp(t *testing.T, fs *fakeServer) model.Client {
 }
 
 func generateLoop(ctx context.Context, mdl model.Model, st model.State,
-	tools map[string]tool.Tool, opts *model.Options) error {
+	tools map[string]tool.Tool, trace model.TraceLevel) error {
 
 	for {
-		toolCalls, err := mdl.Generate(ctx, st, opts)
+		toolCalls, err := mdl.Generate(ctx, st, trace)
 		if err != nil {
 			return err
 		}
@@ -219,7 +219,7 @@ func TestLlamaCppToolLoop(t *testing.T) {
 	st := clnt.NewState()
 	st.SystemPrompt("be brief")
 	st.Prompt("What is the temperature in Seattle?")
-	err := generateLoop(context.Background(), mdl, st, ft.tools(), &model.Options{})
+	err := generateLoop(context.Background(), mdl, st, ft.tools(), model.TraceNone)
 	if err != nil {
 		t.Fatalf("Generate() failed with %s", err)
 	}
@@ -278,7 +278,7 @@ func TestLlamaCppToolError(t *testing.T) {
 
 	st := clnt.NewState()
 	st.Prompt("What is the temperature in Seattle?")
-	err := generateLoop(context.Background(), mdl, st, ft.tools(), &model.Options{})
+	err := generateLoop(context.Background(), mdl, st, ft.tools(), model.TraceNone)
 	if err != nil {
 		t.Fatalf("Generate() failed with %s", err)
 	}
@@ -316,7 +316,7 @@ func TestLlamaCppErrors(t *testing.T) {
 
 			st := clnt.NewState()
 			st.Prompt("hello")
-			err := generateLoop(context.Background(), mdl, st, nil, &model.Options{})
+			err := generateLoop(context.Background(), mdl, st, nil, model.TraceNone)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("Generate(): got %v want error containing %q", err, c.want)
 			}
@@ -389,7 +389,7 @@ func TestOllamaToolLoop(t *testing.T) {
 	st := clnt.NewState()
 	st.SystemPrompt("be brief")
 	st.Prompt("What is the temperature in Seattle?")
-	err := generateLoop(context.Background(), mdl, st, ft.tools(), &model.Options{})
+	err := generateLoop(context.Background(), mdl, st, ft.tools(), model.TraceNone)
 	if err != nil {
 		t.Fatalf("Generate() failed with %s", err)
 	}
@@ -459,7 +459,7 @@ func TestOllamaErrors(t *testing.T) {
 
 			st := clnt.NewState()
 			st.Prompt("hello")
-			err := generateLoop(context.Background(), mdl, st, nil, &model.Options{})
+			err := generateLoop(context.Background(), mdl, st, nil, model.TraceNone)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("Generate(): got %v want error containing %q", err, c.want)
 			}
@@ -520,7 +520,7 @@ func TestHarness(t *testing.T) {
 			st.SystemPrompt("be brief")
 			st.Prompt("What is the temperature in Seattle?")
 			for turn := 1; ; turn += 1 {
-				toolCalls, err := mdl.Generate(ctx, st, &model.Options{})
+				toolCalls, err := mdl.Generate(ctx, st, model.TraceNone)
 				if err != nil {
 					t.Fatalf("Generate() failed with %s", err)
 				}

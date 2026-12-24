@@ -157,16 +157,16 @@ func (clnt *chatAPIClient) NewState() State {
 	return &chatAPIState{}
 }
 
-func (mdl *chatAPIModel) Generate(ctx context.Context, ast State, opts *Options) ([]ToolCall,
+func (mdl *chatAPIModel) Generate(ctx context.Context, ast State, trace TraceLevel) ([]ToolCall,
 	error) {
 
 	st := ast.(*chatAPIState)
 
 	msgs, txtLen := st.toMessages()
 
-	if opts.Trace {
+	if trace >= TraceOn {
 		fmt.Printf("Trace: %s Chat.Completions.New(", mdl.clnt.name)
-		if opts.Verbose {
+		if trace >= TraceVerbose {
 			fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolParams), txtLen)
 		}
 		fmt.Print(") -> ")
@@ -187,9 +187,9 @@ func (mdl *chatAPIModel) Generate(ctx context.Context, ast State, opts *Options)
 	}
 
 	rsp, err := mdl.clnt.client.Chat.Completions.New(ctx, params)
-	if opts.Trace {
+	if trace >= TraceOn {
 		fmt.Print(err)
-		if opts.Verbose && rsp != nil {
+		if trace >= TraceVerbose && rsp != nil {
 			fmt.Printf(" tokens: input: %d output: %d total: %d",
 				rsp.Usage.PromptTokens, rsp.Usage.CompletionTokens, rsp.Usage.TotalTokens)
 		}

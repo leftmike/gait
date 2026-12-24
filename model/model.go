@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/leftmike/gait/config"
@@ -31,13 +32,40 @@ type ModelMetadata struct {
 }
 
 type Model interface {
-	Generate(ctx context.Context, st State, opts *Options) ([]ToolCall, error)
+	Generate(ctx context.Context, st State, trace TraceLevel) ([]ToolCall, error)
 	ContextLimit() int
 }
 
-type Options struct {
-	Verbose bool
-	Trace   bool
+type TraceLevel int
+
+const (
+	TraceNone TraceLevel = iota
+	TraceOn
+	TraceVerbose
+)
+
+func (tl *TraceLevel) String() string {
+	return strconv.Itoa(int(*tl))
+}
+
+func (tl *TraceLevel) Set(s string) error {
+	switch s {
+	case "true":
+		*tl = TraceOn
+	case "false":
+		*tl = TraceNone
+	default:
+		n, err := strconv.Atoi(s)
+		if err != nil || n < int(TraceNone) || n > int(TraceVerbose) {
+			return fmt.Errorf("trace level must be %d to %d: %s", TraceNone, TraceVerbose, s)
+		}
+		*tl = TraceLevel(n)
+	}
+	return nil
+}
+
+func (tl *TraceLevel) IsBoolFlag() bool {
+	return true
 }
 
 type ToolCall struct {

@@ -146,16 +146,16 @@ func (clnt *openRouterClient) NewState() State {
 	return &openRouterState{}
 }
 
-func (mdl *openRouterModel) Generate(ctx context.Context, ast State, opts *Options) ([]ToolCall,
+func (mdl *openRouterModel) Generate(ctx context.Context, ast State, trace TraceLevel) ([]ToolCall,
 	error) {
 
 	st := ast.(*openRouterState)
 
 	msgs, txtLen := st.toMessages()
 
-	if opts.Trace {
+	if trace >= TraceOn {
 		fmt.Print("Trace: OpenRouter Chat.Send(")
-		if opts.Verbose {
+		if trace >= TraceVerbose {
 			fmt.Printf("%s, %d tools, %d bytes", mdl.model, len(mdl.toolParams), txtLen)
 		}
 		fmt.Print(") -> ")
@@ -177,7 +177,7 @@ func (mdl *openRouterModel) Generate(ctx context.Context, ast State, opts *Optio
 	}
 	if mdl.includeThoughts {
 		summary := components.ChatReasoningSummaryVerbosityEnumConcise
-		if opts.Verbose {
+		if trace >= TraceVerbose {
 			summary = components.ChatReasoningSummaryVerbosityEnumDetailed
 		}
 		req.Reasoning = &components.ChatRequestReasoning{
@@ -186,11 +186,11 @@ func (mdl *openRouterModel) Generate(ctx context.Context, ast State, opts *Optio
 	}
 
 	res, err := mdl.clnt.client.Chat.Send(ctx, req, nil)
-	if opts.Trace {
+	if trace >= TraceOn {
 		fmt.Print(err)
 	}
 	if err != nil {
-		if opts.Trace {
+		if trace >= TraceOn {
 			fmt.Println()
 		}
 		return nil, err
@@ -198,7 +198,7 @@ func (mdl *openRouterModel) Generate(ctx context.Context, ast State, opts *Optio
 
 	rsp := res.ChatResult
 	if rsp == nil {
-		if opts.Trace {
+		if trace >= TraceOn {
 			fmt.Println()
 		}
 		return nil, fmt.Errorf("openrouter: no chat result returned")
@@ -211,8 +211,8 @@ func (mdl *openRouterModel) Generate(ctx context.Context, ast State, opts *Optio
 		st.inputCost += float64(rsp.Usage.PromptTokens) / 10_000 * mdl.inputCost
 		st.outputCost += float64(rsp.Usage.CompletionTokens) / 10_000 * mdl.outputCost
 	}
-	if opts.Trace {
-		if opts.Verbose && rsp.Usage != nil {
+	if trace >= TraceOn {
+		if trace >= TraceVerbose && rsp.Usage != nil {
 			fmt.Printf(" tokens: input: %d output: %d total: %d", rsp.Usage.PromptTokens,
 				rsp.Usage.CompletionTokens, rsp.Usage.TotalTokens)
 		}
