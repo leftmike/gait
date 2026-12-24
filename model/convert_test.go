@@ -278,7 +278,7 @@ func TestOpenRouterToMessages(t *testing.T) {
 		case m.ChatSystemMessage != nil:
 			shape = append(shape, "system")
 		case m.ChatUserMessage != nil:
-			shape = append(shape, "user")
+			shape = append(shape, "user:"+*m.ChatUserMessage.Content.Str)
 		case m.ChatAssistantMessage != nil:
 			s := "assistant"
 			if len(m.ChatAssistantMessage.ReasoningDetails) > 0 {
@@ -296,13 +296,13 @@ func TestOpenRouterToMessages(t *testing.T) {
 	}
 	checkShape(t, shape, []string{
 		"system",
-		"user",
+		"user:p1",
 		"assistant:reasoning",
-		"user",
+		"user:p2",
 		"assistant:reasoning:tool_call:tool_call",
 		"tool:c1",
 		"tool:c2",
-		"user",
+		"user:h1",
 		"assistant",
 	})
 	checkTxtLen(t, txtLen, 31)
@@ -345,7 +345,7 @@ func TestChatAPIToMessages(t *testing.T) {
 		case m.OfSystem != nil:
 			shape = append(shape, "system")
 		case m.OfUser != nil:
-			shape = append(shape, "user")
+			shape = append(shape, "user:"+m.OfUser.Content.OfString.Value)
 		case m.OfAssistant != nil:
 			s := "assistant"
 			if m.OfAssistant.Content.OfString.Valid() {
@@ -363,15 +363,15 @@ func TestChatAPIToMessages(t *testing.T) {
 	}
 	checkShape(t, shape, []string{
 		"system",
-		"user",
+		"user:p1",
 		"assistant:r1",
-		"user",
+		"user:p2",
 		"assistant:c1:c2",
 		"tool:c1",
 		"tool:c2",
-		"user",
+		"user:h1",
 		"assistant:r2",
-		"user",
+		"user:p3",
 		"assistant:r3:c3",
 		"tool:c3",
 	})

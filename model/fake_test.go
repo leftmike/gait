@@ -491,3 +491,74 @@ func TestOllamaNewModel(t *testing.T) {
 		}
 	}
 }
+
+func TestHarness(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		newClient func(t *testing.T, fs *fakeServer) model.Client
+		responses []string
+	}{
+		{name: "llamacpp", newClient: newFakeLlamaCpp,
+			responses: []string{chatToolCallResponse, chatTextResponse}},
+		{name: "ollama", newClient: newFakeOllama,
+			responses: []string{ollamaToolCallResponse, ollamaTextResponse}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			fs := newFakeServer(t, http.StatusOK, c.responses...)
+			clnt := c.newClient(t, fs)
+			var ft fakeTool
+			mdl := newFakeModel(t, clnt, config.ModelConfig{Model: "m"}, &ft)
+
+			ctx := context.Background()
+			st := clnt.NewState()
+			st.SystemPrompt("be brief")
+			st.Prompt("What is the temperature in Seattle?")
+			for turn := 1; ; turn += 1 {
+				toolCalls, err := mdl.Generate(ctx, st, &model.Options{})
+				if err != nil {
+					t.Fatalf("Generate() failed with %s", err)
+				}
+				for _, tc := range toolCalls {
+					out, err := tool.CallTool(ctx, ft.tools(), tc.Name, tc.Input)
+					st.ToolOutput(tc.Name, tc.ID, out, err != nil)
+				}
+				st.Harness(fmt.Sprintf("[harness] turn %d", turn))
+				if len(toolCalls) == 0 {
+					break
+				}
+			}
+
+			var types []model.StepType
+			for n := range st.Len() {
+				if typ := st.Step(n).Type; typ != model.ThinkingStep {
+					types = append(types, typ)
+				}
+			}
+			want := []model.StepType{model.PromptStep, model.ToolCallStep,
+				model.ToolOutputStep, model.HarnessStep, model.ModelResponseStep,
+				model.HarnessStep}
+			if !slices.Equal(types, want) {
+				t.Errorf("steps: got %v want %v", types, want)
+			}
+			if step := st.Step(st.Len() - 1); step.Content != "[harness] turn 2" {
+				t.Errorf("last harness step: got %q want [harness] turn 2", step.Content)
+			}
+
+			req := fs.request(t, 1)
+			roles := messageRoles(t, req)
+			if !slices.Equal(roles, []string{"system", "user", "assistant", "tool", "user"}) {
+				t.Errorf("second request roles: got %v", roles)
+			}
+			msgs := req["messages"].([]any)
+			if msg := msgs[len(msgs)-1].(map[string]any); msg["content"] != "[harness] turn 1" {
+				t.Errorf("harness message: got %v", msg)
+			}
+		})
+	}
+}
