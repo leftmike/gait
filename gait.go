@@ -1,7 +1,6 @@
 /*
 To Do:
 - remove mcp directory; add support for mcp like freehand
-- model.Generate should take a stpfn func like agent.Generate
 - make bash tool the same as the one in freehand
 - if no provider is specified, pick one
 - if no model is specified, pick one; maybe also if an unavailable one is specified
@@ -10,7 +9,9 @@ To Do:
 - fix slash commands
 - transcript.jsonl
 - skills as slash commands
+- enable caching in the models
 - track cache tokens
+- replace model.Options with a trace flag which is a level
 
 - Slash commands
 -- /export: export the current conversation to a file or clipboard
@@ -134,19 +135,26 @@ func interact(ag *agent.Agent, mdlCfg config.ModelConfig, ic string, skills []*s
 					fmt.Println(stp.Content)
 				case model.ThinkingStep:
 					if mdlCfg.IncludeThoughts {
-						fmt.Printf("Thinking: [%s]\n", stp.Content)
+						fmt.Printf("[thinking] %s\n", stp.Content)
 					}
 				case model.ToolCallStep:
-					if opts.Verbose {
-						fmt.Printf("Tool Call: %s(%s)\n", stp.Name, string(stp.Input))
+					if verbose {
+						fmt.Print("[tool call]")
+						if stp.ID != "" {
+							fmt.Printf(" %s |", stp.ID)
+						}
+						fmt.Printf(" %s | %s\n", stp.Name, string(stp.Input))
 					}
 				case model.ToolOutputStep:
-					if opts.Verbose {
-						fmt.Printf("Tool Output: %s: [%s]\n", stp.Name,
-							util.Lines(stp.Content, 16, 160))
+					if verbose {
+						fmt.Print("[tool output]")
+						if stp.ID != "" {
+							fmt.Printf(" %s |", stp.ID)
+						}
+						fmt.Printf(" %s | %s\n", stp.Name, util.Lines(stp.Content, 16, 160))
 					}
 				case model.HarnessStep:
-					if opts.Verbose {
+					if verbose {
 						fmt.Println(stp.Content)
 					}
 				}

@@ -71,7 +71,6 @@ func NewAgent(clntCfg *config.ClientConfig, mdlCfg config.ModelConfig, system st
 	}, nil
 }
 
-// XXX: return the model response and make stpfn optional
 func (ag *Agent) Generate(ctx context.Context, prompt string, stpfn func(stp model.Step) error,
 	opts *model.Options) error {
 
@@ -137,8 +136,17 @@ func (ag *Agent) Generate(ctx context.Context, prompt string, stpfn func(stp mod
 		sec := (elapsed % time.Minute) / time.Second
 		fmt.Fprintf(&buf, " | %d:%02d min elapsed", min, sec)
 
-		fmt.Println(buf.String()) // XXX
 		ag.st.Harness(buf.String())
+
+		for n < ag.st.Len() {
+			stp := ag.st.Step(n)
+			n += 1
+
+			err := stpfn(stp)
+			if err != nil {
+				return err
+			}
+		}
 
 		if len(toolCalls) == 0 {
 			break
