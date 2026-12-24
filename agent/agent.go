@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"text/template"
+	"time"
 
 	"github.com/leftmike/gait/config"
 	"github.com/leftmike/gait/model"
@@ -18,10 +19,12 @@ type Agent struct {
 	mdl   model.Model
 	st    model.State
 	tools map[string]tool.Tool
+	turns int
+	start time.Time
 }
 
 func NewAgent(clntCfg *config.ClientConfig, mdlCfg config.ModelConfig, system string,
-	interactive bool, tools map[string]tool.Tool) (*Agent, error) {
+	interactive bool, tools map[string]tool.Tool, verbose bool) (*Agent, error) {
 
 	clnt, err := model.NewClient(clntCfg)
 	if err != nil {
@@ -55,13 +58,16 @@ func NewAgent(clntCfg *config.ClientConfig, mdlCfg config.ModelConfig, system st
 	st := clnt.NewState()
 	st.SystemPrompt(buf.String())
 
-	fmt.Printf("{%s}\n", buf.String()) // XXX
+	if verbose {
+		fmt.Printf("system prompt: {%s}\n", buf.String())
+	}
 
 	return &Agent{
 		clnt:  clnt,
 		mdl:   mdl,
 		st:    st,
 		tools: tools,
+		start: time.Now(),
 	}, nil
 }
 
@@ -77,6 +83,7 @@ func (ag *Agent) Generate(ctx context.Context, prompt string, stpfn func(stp mod
 		if err != nil {
 			return err
 		}
+		ag.turns += 1
 
 		for n < ag.st.Len() {
 			stp := ag.st.Step(n)
@@ -86,10 +93,6 @@ func (ag *Agent) Generate(ctx context.Context, prompt string, stpfn func(stp mod
 			if err != nil {
 				return err
 			}
-		}
-
-		if len(toolCalls) == 0 {
-			break
 		}
 
 		for _, tc := range toolCalls {
@@ -112,6 +115,33 @@ func (ag *Agent) Generate(ctx context.Context, prompt string, stpfn func(stp mod
 			}
 
 			ag.st.ToolOutput(tc.Name, tc.ID, out, err != nil)
+		}
+
+		cl := ag.mdl.ContextLimit()
+		it, ot, ct := ag.st.Usage()
+		ic, oc := ag.st.Cost()
+
+		var buf strings.Builder
+		fmt.Fprintf(&buf, "[harness] turn %d | context %d", ag.turns, ct)
+		if cl > 0 {
+			fmt.Fprintf(&buf, " / %d tokens", cl)
+		}
+		fmt.Fprintf(&buf, " | total in %d out %d", it, ot)
+		// XXX: " total in %d (cached %d) out %d"
+		if ic+oc >= 0.01 {
+			fmt.Fprintf(&buf, " | $%.2f", ic+oc)
+		}
+
+		elapsed := time.Since(ag.start).Round(time.Second)
+		min := elapsed / time.Minute
+		sec := (elapsed % time.Minute) / time.Second
+		fmt.Fprintf(&buf, " | %d:%02d min elapsed", min, sec)
+
+		fmt.Println(buf.String()) // XXX
+		ag.st.Harness(buf.String())
+
+		if len(toolCalls) == 0 {
+			break
 		}
 	}
 
