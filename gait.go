@@ -11,6 +11,7 @@ To Do:
 - skills as slash commands
 - enable caching in the models
 - track cache tokens
+- trace flag handling should not be part of model
 
 - Slash commands
 -- /export: export the current conversation to a file or clipboard
@@ -84,8 +85,11 @@ This is an interactive session with a person. A reply without a tool call ends y
 )
 
 func interact(ag *agent.Agent, mdlCfg config.ModelConfig, ic string, skills []*skill) error {
-	if ic != "" && verbose {
-		fmt.Printf("context: {%s}\n", ic)
+	if verbose {
+		if ic != "" {
+			fmt.Printf("context: {%s}\n", ic)
+		}
+		fmt.Printf("%s/%s\n", ag.Client().Provider(), mdlCfg.Model)
 	}
 
 	line := liner.NewLiner()
